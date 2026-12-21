@@ -4,908 +4,82 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>BombaOS v4.5 — Media & TV OS</title>
-  <style>
-    :root {
-      --bg: #08090c;
-      --surface: rgba(16, 18, 24, 0.86);
-      --surface-solid: #11131a;
-      --surface-2: rgba(255, 255, 255, 0.045);
-      --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text: #f3f4f8;
-      --muted: #9aa0b2;
-      --accent: #f59e0b;
-      --accent-soft: rgba(245, 158, 11, 0.16);
-      --balkan: #f59e0b;
-      --rock: #ef4444;
-      --hiphop: #10b981;
-      --gaming: #8b5cf6;
-      --tv: #38bdf8;
-      --radius: 16px;
-      --radius-sm: 10px;
-      --shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    html, body {
-      height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      overflow-x: hidden;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    body {
-      background-image:
-        radial-gradient(900px 500px at 15% -10%, rgba(245, 158, 11, 0.10), transparent 60%),
-        radial-gradient(800px 500px at 85% 0%, rgba(56, 189, 248, 0.08), transparent 60%),
-        radial-gradient(900px 600px at 50% 100%, rgba(139, 92, 246, 0.07), transparent 65%);
-      background-attachment: fixed;
-    }
-
-    #fx-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 0;
-      opacity: 0.7;
-    }
-
-    /* TOP BAR */
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      height: 56px;
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      gap: 14px;
-      padding: 0 18px;
-      background: rgba(10, 12, 16, 0.82);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .brand-group { display: flex; align-items: center; gap: 10px; }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      font-weight: 700;
-      font-size: 13px;
-      letter-spacing: 0.01em;
-      cursor: pointer;
-      color: var(--text);
-    }
-
-    .brand-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 12px var(--accent);
-    }
-
-    .mode-switch {
-      display: inline-flex;
-      padding: 3px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
-    }
-
-    .mode-btn {
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 5px 12px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: all 0.18s ease;
-    }
-
-    .mode-btn.active {
-      background: rgba(245, 158, 11, 0.18);
-      color: #fde68a;
-      box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
-    }
-
-    .mode-btn.active[data-mode="tv"] {
-      background: rgba(56, 189, 248, 0.18);
-      color: #bae6fd;
-      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
-    }
-
-    /* SEARCH */
-    .search-wrap {
-      position: relative;
-      max-width: 560px;
-      width: 100%;
-      justify-self: center;
-    }
-
-    .search-box {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      height: 36px;
-      padding: 0 12px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      transition: border-color 0.15s ease, background 0.15s ease;
-    }
-
-    .search-box:focus-within {
-      border-color: var(--border-strong);
-      background: rgba(255, 255, 255, 0.08);
-    }
-
-    .search-box input {
-      flex: 1;
-      border: 0;
-      outline: 0;
-      background: transparent;
-      color: var(--text);
-      font-size: 13px;
-    }
-
-    .search-box input::placeholder { color: #71788a; }
-
-    .kbd {
-      font-size: 10px;
-      color: var(--muted);
-      padding: 2px 6px;
-      border-radius: 5px;
-      border: 1px solid var(--border);
-      background: rgba(0, 0, 0, 0.35);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-
-    .search-dropdown {
-      position: absolute;
-      top: calc(100% + 8px);
-      left: 0;
-      right: 0;
-      max-height: 440px;
-      overflow-y: auto;
-      background: rgba(13, 15, 22, 0.97);
-      backdrop-filter: blur(20px);
-      border: 1px solid var(--border-strong);
-      border-radius: 14px;
-      box-shadow: var(--shadow);
-      padding: 8px;
-      display: none;
-      z-index: 60;
-    }
-
-    .search-dropdown.open { display: block; }
-
-    .search-section-label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-      padding: 6px 8px;
-    }
-
-    .search-row {
-      display: grid;
-      grid-template-columns: 56px 1fr auto;
-      align-items: center;
-      gap: 10px;
-      padding: 6px 8px;
-      border-radius: 9px;
-      transition: background 0.14s ease;
-    }
-
-    .search-row:hover { background: rgba(255, 255, 255, 0.06); }
-
-    .search-thumb {
-      width: 56px;
-      height: 34px;
-      object-fit: cover;
-      border-radius: 6px;
-      background: #1b1e28;
-    }
-
-    .search-meta { min-width: 0; }
-    .search-title {
-      font-size: 12.5px;
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .search-sub {
-      font-size: 11px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .search-actions { display: flex; gap: 5px; }
-
-    /* RIGHT BAR */
-    .right-group { display: flex; align-items: center; gap: 10px; }
-
-    .mini-player {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      height: 34px;
-      padding: 0 8px 0 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      font-size: 12px;
-      max-width: 260px;
-    }
-
-    .mini-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #22c55e;
-      flex-shrink: 0;
-    }
-
-    .mini-title {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      cursor: pointer;
-      color: var(--text);
-    }
-
-    .icon-btn, .pill-btn {
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.045);
-      color: var(--text);
-      font-size: 12px;
-      font-weight: 500;
-      border-radius: 8px;
-      padding: 6px 10px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .icon-btn:hover, .pill-btn:hover {
-      background: rgba(255, 255, 255, 0.10);
-      border-color: var(--border-strong);
-    }
-
-    .icon-btn.sm { padding: 3px 7px; font-size: 11px; border-radius: 6px; }
-
-    .clock {
-      font-variant-numeric: tabular-nums;
-      font-size: 12.5px;
-      color: var(--muted);
-      min-width: 42px;
-      text-align: right;
-    }
-
-    /* MAIN DESKTOP */
-    .desktop {
-      position: relative;
-      z-index: 1;
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 26px 22px 60px;
-      display: flex;
-      flex-direction: column;
-      gap: 26px;
-    }
-
-    /* BENTO HERO */
-    .bento-hero {
-      display: grid;
-      grid-template-columns: 1.55fr 1fr;
-      gap: 16px;
-    }
-
-    .hero-card {
-      position: relative;
-      min-height: 220px;
-      border-radius: 20px;
-      overflow: hidden;
-      border: 1px solid var(--border-strong);
-      background: #101218;
-      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.45);
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      padding: 24px;
-    }
-
-    .hero-bg {
-      position: absolute;
-      inset: 0;
-      background-size: cover;
-      background-position: center;
-      filter: blur(2px) saturate(1.15);
-      transform: scale(1.06);
-      opacity: 0.42;
-      transition: background-image 0.4s ease, opacity 0.4s ease;
-    }
-
-    .hero-scrim {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(125deg, rgba(8, 9, 12, 0.92) 0%, rgba(8, 9, 12, 0.65) 55%, rgba(8, 9, 12, 0.85) 100%);
-    }
-
-    .hero-content { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; }
-
-    .hero-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      width: fit-content;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      background: rgba(245, 158, 11, 0.16);
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      color: #fde68a;
-    }
-
-    .hero-title { font-size: clamp(24px, 3vw, 34px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
-    .hero-sub { font-size: 14px; color: var(--muted); }
-
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
-
-    .btn-primary {
-      border: 0;
-      background: var(--accent);
-      color: #111;
-      font-weight: 700;
-      font-size: 13px;
-      padding: 10px 18px;
-      border-radius: 10px;
-      cursor: pointer;
-      transition: transform 0.14s ease, filter 0.14s ease;
-    }
-
-    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); }
-
-    .btn-ghost {
-      border: 1px solid var(--border-strong);
-      background: rgba(255, 255, 255, 0.07);
-      color: var(--text);
-      font-weight: 600;
-      font-size: 13px;
-      padding: 10px 16px;
-      border-radius: 10px;
-      cursor: pointer;
-    }
-
-    .btn-ghost:hover { background: rgba(255, 255, 255, 0.13); }
-
-    /* RECENT CARD */
-    .recent-card {
-      border-radius: 20px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      backdrop-filter: blur(14px);
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .card-head-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .section-kicker {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.11em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-
-    .recent-list { display: flex; flex-direction: column; gap: 6px; }
-
-    .recent-item {
-      display: grid;
-      grid-template-columns: 48px 1fr auto;
-      align-items: center;
-      gap: 10px;
-      padding: 6px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid transparent;
-      cursor: pointer;
-      transition: all 0.14s ease;
-    }
-
-    .recent-item:hover {
-      background: rgba(255, 255, 255, 0.07);
-      border-color: var(--border);
-      transform: translateX(2px);
-    }
-
-    .recent-item img {
-      width: 48px;
-      height: 30px;
-      object-fit: cover;
-      border-radius: 6px;
-    }
-
-    .recent-item-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .recent-item-sub { font-size: 11px; color: var(--muted); }
-
-    /* SECTION */
-    .section-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      gap: 12px;
-    }
-
-    .grid-4 {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-    }
-
-    /* GENRE CARD */
-    .genre-card {
-      position: relative;
-      height: 142px;
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background: #101218;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      cursor: pointer;
-      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-    }
-
-    .genre-card::before {
-      content: "";
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 2px;
-      background: var(--card-accent, var(--accent));
-      opacity: 0.9;
-    }
-
-    .genre-card:hover {
-      transform: translateY(-3px);
-      border-color: var(--card-accent, var(--border-strong));
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
-    }
-
-    .genre-bg {
-      position: absolute;
-      inset: 0;
-      background-size: cover;
-      background-position: center;
-      opacity: 0.28;
-      transition: transform 0.35s ease, opacity 0.25s ease;
-    }
-
-    .genre-card:hover .genre-bg { transform: scale(1.06); opacity: 0.42; }
-
-    .genre-scrim {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(to top, rgba(8, 9, 12, 0.94) 15%, rgba(8, 9, 12, 0.45) 100%);
-    }
-
-    .genre-content { position: relative; z-index: 2; }
-    .genre-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .genre-title { font-size: 16px; font-weight: 700; }
-    .genre-count {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-    .genre-sub { font-size: 12px; color: var(--muted); line-height: 1.35; }
-
-    /* TV CARD */
-    .tv-card {
-      position: relative;
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      background: linear-gradient(180deg, rgba(20, 26, 36, 0.88), rgba(11, 13, 18, 0.94));
-      padding: 16px;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      min-height: 116px;
-      transition: transform 0.18s ease, border-color 0.18s ease;
-      overflow: hidden;
-    }
-
-    .tv-card::before {
-      content: "";
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 2px;
-      background: var(--tv);
-      opacity: 0.75;
-    }
-
-    .tv-card:hover {
-      transform: translateY(-3px);
-      border-color: rgba(56, 189, 248, 0.55);
-    }
-
-    .tv-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .tv-name { font-size: 16px; font-weight: 700; }
-    .tv-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 10px;
-      font-weight: 700;
-      padding: 3px 7px;
-      border-radius: 6px;
-      background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      color: #bae6fd;
-    }
-    .tv-pill.live {
-      background: rgba(239, 68, 68, 0.18);
-      border-color: rgba(239, 68, 68, 0.45);
-      color: #fecaca;
-    }
-    .tv-sub { font-size: 12px; color: var(--muted); margin-top: 8px; }
-
-    /* PLAYLIST DOCK */
-    .playlist-dock {
-      border-radius: 18px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      padding: 16px 18px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .pl-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 14px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      color: var(--text);
-      transition: all 0.15s ease;
-    }
-
-    .pl-chip:hover {
-      background: rgba(245, 158, 11, 0.14);
-      border-color: rgba(245, 158, 11, 0.45);
-    }
-
-    .pl-empty { font-size: 12.5px; color: var(--muted); }
-
-    /* MEDIADECK WINDOW */
-    .window-backdrop {
-      position: fixed;
-      inset: 56px 0 0 0;
-      z-index: 50;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      background: rgba(4, 5, 8, 0.58);
-      backdrop-filter: blur(8px);
-    }
-
-    .window-backdrop.open { display: flex; }
-
-    .mediadeck {
-      width: min(1160px, 100%);
-      height: min(740px, calc(100vh - 96px));
-      border-radius: 18px;
-      background: rgba(13, 15, 21, 0.96);
-      border: 1px solid var(--border-strong);
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-
-    .win-header {
-      height: 44px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 14px;
-      border-bottom: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.025);
-    }
-
-    .win-title { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-    .win-controls { display: flex; gap: 6px; }
-
-    .deck-body {
-      flex: 1;
-      display: grid;
-      grid-template-columns: 230px 1fr;
-      min-height: 0;
-    }
-
-    .deck-sidebar {
-      border-right: 1px solid var(--border);
-      padding: 12px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .side-group { font-size: 10px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); padding: 10px 8px 4px; }
-
-    .side-item {
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      font-size: 12.5px;
-      font-weight: 500;
-      padding: 8px 10px;
-      border-radius: 8px;
-      cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      text-align: left;
-      transition: all 0.14s ease;
-    }
-
-    .side-item:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); }
-    .side-item.active { background: rgba(245, 158, 11, 0.15); color: #fde68a; }
-
-    .deck-main {
-      display: grid;
-      grid-template-columns: 1.4fr 1fr;
-      min-height: 0;
-    }
-
-    .player-pane {
-      display: flex;
-      flex-direction: column;
-      padding: 14px;
-      gap: 12px;
-      border-right: 1px solid var(--border);
-      min-height: 0;
-    }
-
-    .video-stage {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #050608;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-    }
-
-    #ytPlayerMount,
-    .video-stage iframe {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      display: block;
-    }
-
-    .now-info { display: flex; flex-direction: column; gap: 4px; }
-    .now-title { font-size: 17px; font-weight: 700; }
-    .now-artist { font-size: 13px; color: var(--muted); }
-
-    .transport { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
-    .list-pane {
-      padding: 14px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      min-height: 0;
-    }
-
-    .track-row {
-      display: grid;
-      grid-template-columns: 24px 1fr auto;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 10px;
-      border-radius: 9px;
-      border: 1px solid transparent;
-      cursor: pointer;
-      transition: all 0.14s ease;
-    }
-
-    .track-row:hover { background: rgba(255, 255, 255, 0.06); }
-    .track-row.active { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.35); }
-    .track-idx { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .track-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .track-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      z-index: 90;
-      padding: 10px 14px;
-      border-radius: 10px;
-      background: rgba(17, 19, 26, 0.96);
-      border: 1px solid var(--border-strong);
-      font-size: 12.5px;
-      color: var(--text);
-      box-shadow: var(--shadow);
-      opacity: 0;
-      transform: translateY(8px);
-      pointer-events: none;
-      transition: all 0.2s ease;
-    }
-    .toast.show { opacity: 1; transform: translateY(0); }
-
-    @media (max-width: 980px) {
-      .bento-hero { grid-template-columns: 1fr; }
-      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .deck-body { grid-template-columns: 1fr; }
-      .deck-sidebar { display: none; }
-      .deck-main { grid-template-columns: 1fr; }
-      .player-pane { border-right: 0; border-bottom: 1px solid var(--border); }
-    }
-
-    @media (max-width: 640px) {
-      .topbar { grid-template-columns: auto 1fr; height: auto; padding: 10px 12px; flex-wrap: wrap; }
-      .search-wrap { grid-column: 1 / -1; order: 3; max-width: none; }
-      .grid-4 { grid-template-columns: 1fr; }
-      .mini-player { display: none; }
-    }
-  </style>
+  <meta name="theme-color" content="#06070a" />
+  <title>BombaOS v5.0 — Tactile Media, TV &amp; Party OS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles/os.css" />
 </head>
-<body>
-  <canvas id="fx-canvas"></canvas>
+<body data-accent="balkan">
+  <!-- OBSIDIAN WALLPAPER + AMBIENT LAYERS -->
+  <div class="os-wallpaper" id="osWallpaper"></div>
+  <div class="os-atmosphere" id="osAtmosphere"></div>
+  <div class="os-grain" aria-hidden="true"></div>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
 
+  <!-- TOP OS MENUBAR -->
   <header class="topbar">
     <div class="brand-group">
-      <button class="brand" id="btnHome" title="Tillbaka till skrivbordet">
-        <span class="brand-dot"></span>
-        BombaOS
+      <button class="brand" id="btnHome" title="Skrivbord">
+        <span class="brand-led" id="brandLed"></span>
+        <span class="brand-name">BombaOS</span>
+        <span class="brand-ver">v5.0</span>
       </button>
-      <div class="mode-switch">
-        <button class="mode-btn active" data-mode="music" id="modeMusic">Musik</button>
-        <button class="mode-btn" data-mode="tv" id="modeTv">TV</button>
-      </div>
+
+      <nav class="workspace-switch" aria-label="Arbetsytor">
+        <button class="ws-btn active" data-ws="music">Musik</button>
+        <button class="ws-btn" data-ws="tv">Svensk TV</button>
+        <button class="ws-btn" data-ws="party">Party Deck</button>
+      </nav>
     </div>
 
-    <div class="search-wrap">
-      <div class="search-box">
-        <span style="color:#71788a;font-size:13px;">⌕</span>
-        <input id="searchInput" type="text" placeholder="Sök låt, artist, TV-program eller klistra in YouTube-länk..." autocomplete="off" />
-        <span class="kbd">Ctrl+K</span>
-      </div>
-      <div class="search-dropdown" id="searchDropdown"></div>
+    <div class="search-trigger-wrap">
+      <button class="search-trigger" id="btnSpotlight" title="Öppna Spotlight (Ctrl+K)">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span class="search-trigger-placeholder">Sök låt, YouTube-länk, TV eller kommando…</span>
+        <span class="kbd">Ctrl K</span>
+      </button>
     </div>
 
     <div class="right-group">
       <div class="mini-player" id="miniPlayer">
-        <span class="mini-dot"></span>
-        <span class="mini-title" id="miniTitle">Sandu Ciorba — Dalibomba</span>
-        <button class="icon-btn sm" id="miniPlay" title="Spela / Pausa">▶</button>
-        <button class="icon-btn sm" id="miniNext" title="Nästa">⏭</button>
+        <div class="eq-bars" id="miniEq" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <button class="mini-title-btn" id="miniTitleBtn" title="Öppna MediaDeck">
+          <span id="miniTitle">Sandu Ciorba — Dalibomba</span>
+        </button>
+        <button class="icon-btn sm" id="miniPlay" title="Spela / Pausa (Space)">▶</button>
+        <button class="icon-btn sm" id="miniNext" title="Nästa låt">⏭</button>
+        <button class="icon-btn sm" id="miniPip" title="Picture-in-Picture">⧉</button>
       </div>
-      <button class="pill-btn" id="btnFx">FX: PÅ</button>
-      <div class="clock" id="clock">--:--</div>
+
+      <button class="icon-btn" id="btnScoreWidget" title="Poängtavla &amp; Soundboard">🎛</button>
+      <button class="pill-btn mono" id="btnFx" title="Slå av/på partikeleffekt">FX: PÅ</button>
+      <div class="clock mono" id="clock">--:--</div>
     </div>
   </header>
 
-  <main class="desktop">
-    <!-- BENTO HERO -->
-    <section class="bento-hero">
-      <div class="hero-card">
-        <div class="hero-bg" id="heroBg"></div>
-        <div class="hero-scrim"></div>
-        <div class="hero-content">
-          <span class="hero-badge" id="heroBadge">★ Redo att spela</span>
-          <h1 class="hero-title" id="heroTitle">Sandu Ciorba — Dalibomba</h1>
-          <p class="hero-sub" id="heroSub">Balkan & Party • Direktuppspelning via YouTube utan krångel</p>
-          <div class="hero-actions">
-            <button class="btn-primary" id="heroPlayBtn">▶ Spela nu</button>
-            <button class="btn-ghost" id="heroShuffleBtn">⚡ Slumpa allt</button>
-            <button class="btn-ghost" id="heroOpenDeckBtn">Öppna MediaDeck</button>
-          </div>
-        </div>
-      </div>
+  <!-- MAIN DESKTOP WORKSPACE -->
+  <main class="desktop" id="desktop"></main>
 
-      <div class="recent-card">
-        <div class="card-head-row">
-          <span class="section-kicker">Snabbstart</span>
-          <button class="icon-btn sm" id="btnClearRecent" title="Rensa historik">Rensa</button>
-        </div>
-        <div class="recent-list" id="recentList"></div>
-      </div>
-    </section>
-
-    <!-- MUSIK -->
-    <section>
-      <div class="section-head">
-        <span class="section-kicker">Musik</span>
-        <button class="pill-btn" id="btnShuffleAll">⚡ Slumpa allt</button>
-      </div>
-      <div class="grid-4" id="genreGrid"></div>
-    </section>
-
-    <!-- SVENSK TV -->
-    <section>
-      <div class="section-head">
-        <span class="section-kicker">Svensk TV</span>
-        <button class="pill-btn" id="btnAddChannel">+ Egen kanal</button>
-      </div>
-      <div class="grid-4" id="tvGrid"></div>
-    </section>
-
-    <!-- SPELLISTOR -->
-    <section>
-      <div class="section-head">
-        <span class="section-kicker">Mina spellistor</span>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="pill-btn" id="btnNewPlaylist">+ Ny spellista</button>
-          <button class="pill-btn" id="btnImportCsv">Importera Spotify CSV</button>
-          <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none;" />
-        </div>
-      </div>
-      <div class="playlist-dock" id="playlistDock"></div>
-    </section>
-  </main>
-
-  <!-- MEDIADECK WINDOW -->
-  <div class="window-backdrop" id="deckBackdrop">
-    <div class="mediadeck">
-      <div class="win-header">
-        <div class="win-title">
-          <span class="brand-dot" style="width:7px;height:7px;"></span>
-          <span id="deckHeaderTitle">MediaDeck</span>
+  <!-- OS WINDOW LAYER -->
+  <div class="window-layer" id="windowLayer">
+    <!-- WINDOW 1: MEDIADECK V2 -->
+    <section class="os-window" id="win-mediadeck" data-win="mediadeck" aria-label="MediaDeck">
+      <div class="win-header" data-drag-handle="mediadeck">
+        <div class="win-header-left">
+          <span class="win-led"></span>
+          <span class="win-title" id="deckHeaderTitle">MediaDeck</span>
+          <span class="win-badge mono" id="deckModeBadge">HI-FI</span>
         </div>
         <div class="win-controls">
-          <button class="icon-btn sm" id="btnToggleDomain" title="Växla youtube-nocookie.com / youtube.com">Byt domän</button>
-          <button class="icon-btn sm" id="btnMinDeck" title="Minimera till toppbar">_</button>
-          <button class="icon-btn sm" id="btnCloseDeck" title="Stäng">✕</button>
+          <button class="win-ctrl-btn" id="btnCinema" title="Cinema-läge">Cinema</button>
+          <button class="win-ctrl-btn" id="btnToggleDomain" title="Växla youtube-nocookie.com / youtube.com">Domän</button>
+          <button class="win-ctrl-btn" id="btnPipDeck" title="Minimera till flytande PiP">PiP</button>
+          <button class="win-ctrl-btn" data-win-max="mediadeck" title="Maximera / Återställ">▢</button>
+          <button class="win-ctrl-btn danger" data-win-close="mediadeck" title="Stäng">✕</button>
         </div>
       </div>
 
@@ -914,626 +88,181 @@
 
         <div class="deck-main">
           <div class="player-pane">
-            <div class="video-stage">
-              <div id="ytPlayerMount"></div>
+            <div class="video-stage-wrap">
+              <div class="ambilight-glow" id="ambilightGlow"></div>
+              <div class="video-stage">
+                <div id="ytPlayerMount"></div>
+                <div class="pip-hover-bar">
+                  <button class="icon-btn sm" id="pipExpandBtn" title="Öppna fullt MediaDeck">⤢ Öppna</button>
+                  <button class="icon-btn sm" id="pipPrevBtn" title="Föregående">⏮</button>
+                  <button class="icon-btn sm" id="pipPlayBtn" title="Spela/Pausa">▶</button>
+                  <button class="icon-btn sm" id="pipNextBtn" title="Nästa">⏭</button>
+                  <button class="icon-btn sm danger" id="pipCloseBtn" title="Stäng">✕</button>
+                </div>
+              </div>
             </div>
-            <div class="now-info">
-              <div class="now-title" id="nowTitle">Välj en låt eller kanal</div>
-              <div class="now-artist" id="nowArtist">BombaOS v4.5</div>
+
+            <div class="player-meta-row">
+              <div class="now-info">
+                <div class="now-title" id="nowTitle">Välj en låt eller kanal</div>
+                <div class="now-artist" id="nowArtist">BombaOS v5.0</div>
+              </div>
+              <div class="volume-wrap">
+                <span class="mono muted-xs">VOL</span>
+                <input type="range" id="volSlider" min="0" max="100" value="85" aria-label="Volym" />
+              </div>
             </div>
+
+            <!-- REAL SEEK / PROGRESS BAR -->
+            <div class="progress-wrap">
+              <span class="mono time-code" id="timeCur">00:00</span>
+              <input type="range" class="seek-bar" id="seekBar" min="0" max="100" value="0" step="0.1" aria-label="Tidslinje" />
+              <span class="mono time-code" id="timeDur">00:00</span>
+            </div>
+
             <div class="transport">
-              <button class="pill-btn" id="btnPrev">⏮</button>
-              <button class="btn-primary" id="btnPlayPause" style="padding:8px 16px;">▶ Spela</button>
-              <button class="pill-btn" id="btnNext">⏭</button>
-              <button class="pill-btn" id="btnAltSource">↻ Reservkälla</button>
-              <button class="pill-btn" id="btnAddToList">+ Spara i lista</button>
+              <button class="pill-btn" id="btnPrev" title="Föregående">⏮</button>
+              <button class="btn-primary" id="btnPlayPause">▶ Spela</button>
+              <button class="pill-btn" id="btnNext" title="Nästa">⏭</button>
+              <button class="pill-btn" id="btnAltSource" title="Växla reservkälla">↻ Reserv</button>
+              <div class="popover-anchor">
+                <button class="pill-btn" id="btnSaveTrack" title="Spara i spellista">+ Spara i lista</button>
+                <div class="save-popover" id="savePopover"></div>
+              </div>
             </div>
           </div>
 
-          <div class="list-pane" id="listPane"></div>
+          <div class="list-column">
+            <div class="list-tabs">
+              <button class="list-tab active" data-list-tab="tracks" id="tabTracks">Spellista</button>
+              <button class="list-tab" data-list-tab="queue" id="tabQueue">Spelkö <span class="mono" id="queueCount">0</span></button>
+            </div>
+            <div class="list-pane" id="listPane"></div>
+          </div>
         </div>
+      </div>
+    </section>
+
+    <!-- WINDOW 2: PARTY DECK -->
+    <section class="os-window" id="win-party" data-win="party" aria-label="Party Deck">
+      <div class="win-header" data-drag-handle="party">
+        <div class="win-header-left">
+          <span class="win-led" style="--led:#f43f5e;"></span>
+          <span class="win-title">Party Deck — Festspel</span>
+          <span class="win-badge mono">SOFFA &amp; TV</span>
+        </div>
+        <div class="win-controls">
+          <button class="win-ctrl-btn" id="btnPartyTvMode" title="TV-helsida för soffan">TV-läge</button>
+          <button class="win-ctrl-btn" data-win-min="party" title="Minimera">_</button>
+          <button class="win-ctrl-btn" data-win-max="party" title="Maximera">▢</button>
+          <button class="win-ctrl-btn danger" data-win-close="party" title="Stäng">✕</button>
+        </div>
+      </div>
+      <div class="win-body" id="partyWindowBody"></div>
+    </section>
+
+    <!-- WINDOW 3: BOMBAQUIZ & STUDIO -->
+    <section class="os-window" id="win-quiz" data-win="quiz" aria-label="BombaQuiz">
+      <div class="win-header" data-drag-handle="quiz">
+        <div class="win-header-left">
+          <span class="win-led" style="--led:#8b5cf6;"></span>
+          <span class="win-title">BombaQuiz &amp; Quiz Studio</span>
+          <span class="win-badge mono">LIVE QUIZ</span>
+        </div>
+        <div class="win-controls">
+          <button class="win-ctrl-btn" id="btnQuizTvMode" title="TV-helsida">TV-läge</button>
+          <button class="win-ctrl-btn" data-win-min="quiz" title="Minimera">_</button>
+          <button class="win-ctrl-btn" data-win-max="quiz" title="Maximera">▢</button>
+          <button class="win-ctrl-btn danger" data-win-close="quiz" title="Stäng">✕</button>
+        </div>
+      </div>
+      <div class="win-body" id="quizWindowBody"></div>
+    </section>
+
+    <!-- WINDOW 4: FLOATING SCOREBOARD & SOUNDBOARD -->
+    <section class="os-window compact-window" id="win-scoreboard" data-win="scoreboard" aria-label="Poängtavla och Soundboard">
+      <div class="win-header" data-drag-handle="scoreboard">
+        <div class="win-header-left">
+          <span class="win-led" style="--led:#10b981;"></span>
+          <span class="win-title">Poängtavla &amp; Soundboard</span>
+        </div>
+        <div class="win-controls">
+          <button class="win-ctrl-btn" data-win-min="scoreboard" title="Minimera">_</button>
+          <button class="win-ctrl-btn danger" data-win-close="scoreboard" title="Stäng">✕</button>
+        </div>
+      </div>
+      <div class="win-body" id="scoreboardWindowBody"></div>
+    </section>
+  </div>
+
+  <!-- BOTTOM FLOATING OS DOCK -->
+  <nav class="os-dock" id="osDock" aria-label="BombaOS Dock">
+    <button class="dock-item" data-dock="desktop" title="Skrivbord">
+      <span class="dock-ico">⌂</span>
+      <span class="dock-label">Skrivbord</span>
+      <span class="dock-dot"></span>
+    </button>
+    <button class="dock-item" data-dock="mediadeck" title="MediaDeck (Musik &amp; Video)">
+      <span class="dock-ico">♪</span>
+      <span class="dock-label">MediaDeck</span>
+      <span class="dock-dot"></span>
+    </button>
+    <button class="dock-item" data-dock="tv" title="Svensk TV-tuner">
+      <span class="dock-ico">▣</span>
+      <span class="dock-label">Svensk TV</span>
+      <span class="dock-dot"></span>
+    </button>
+    <button class="dock-item" data-dock="party" title="Party Deck (Hjul &amp; Kortlek)">
+      <span class="dock-ico">✦</span>
+      <span class="dock-label">Party Deck</span>
+      <span class="dock-dot"></span>
+    </button>
+    <button class="dock-item" data-dock="quiz" title="BombaQuiz &amp; Studio">
+      <span class="dock-ico">?</span>
+      <span class="dock-label">BombaQuiz</span>
+      <span class="dock-dot"></span>
+    </button>
+    <button class="dock-item" data-dock="scoreboard" title="Poängtavla &amp; Soundboard">
+      <span class="dock-ico">🎛</span>
+      <span class="dock-label">Poäng/Ljud</span>
+      <span class="dock-dot"></span>
+    </button>
+    <div class="dock-sep"></div>
+    <button class="dock-item" data-dock="spotlight" title="Sök &amp; Kommandon (Ctrl+K)">
+      <span class="dock-ico">⌕</span>
+      <span class="dock-label">Sök</span>
+    </button>
+  </nav>
+
+  <!-- SPOTLIGHT COMMAND PALETTE -->
+  <div class="overlay-backdrop" id="spotlightBackdrop">
+    <div class="spotlight-modal" role="dialog" aria-modal="true" aria-label="Spotlight Sök">
+      <div class="spotlight-input-row">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="spotlightInput" type="text" placeholder="Sök låt, artist, YouTube-länk eller skriv kommando (t.ex. slumpa, quiz, tv)…" autocomplete="off" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div class="spotlight-results" id="spotlightResults"></div>
+      <div class="spotlight-footer mono">
+        <span>↑↓ Navigera</span>
+        <span>↵ Spela / Öppna</span>
+        <span>Shift+↵ Lägg i spelkö</span>
       </div>
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <!-- IN-OS GLASS MODAL (REPLACES ALL browser prompt()) -->
+  <div class="overlay-backdrop" id="modalBackdrop">
+    <div class="glass-modal" id="glassModal" role="dialog" aria-modal="true"></div>
+  </div>
 
-  <script>
-    const GENRES = [
-      { id: "balkan", name: "Balkan & Party", sub: "Sandu Ciorba, SMiLE.dk, Ylvis, Sigrid", color: "#f59e0b", thumbId: "H1wfARfDY4s" },
-      { id: "rock", name: "Grunge, Rock & Metal", sub: "Alice In Chains, Pearl Jam, Metallica, Disturbed", color: "#ef4444", thumbId: "Nco_kh8xJDs" },
-      { id: "hiphop", name: "Svensk Hip Hop", sub: "Fronda, QBN Flow, Promoe & Timbuktu, Snook, 2Pac", color: "#10b981", thumbId: "ZX-e39HuTUw" },
-      { id: "gaming", name: "Gaming & Kult", sub: "Cranius, Kraftwerk, WoW-klassiker", color: "#8b5cf6", thumbId: "TR7FC-h0Fb8" }
-    ];
+  <!-- HIDDEN FILE INPUTS -->
+  <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none;" />
+  <input type="file" id="quizJsonInput" accept=".json,application/json" style="display:none;" />
 
-    const LIBRARY = [
-      { id: "H1wfARfDY4s", alts: ["Fj3C_mt7o0U"], title: "Dalibomba", artist: "Sandu Ciorba", genre: "balkan" },
-      { id: "3KmNKZJ-dOI", alts: ["l6j8JSYpr_k"], title: "Pe Cimpoi", artist: "Sandu Ciorba", genre: "balkan" },
-      { id: "VB4NExi5uXs", alts: ["NGDSWOhPRQI"], title: "Papu", artist: "Sandu Ciorba", genre: "balkan" },
-      { id: "A3g-lPWvXDI", alts: [], title: "Ia d-aici ca n-ai servici", artist: "Sandu Ciorba", genre: "balkan" },
-      { id: "QzcvRDWgRIE", alts: ["cb9t_MJdK9Q"], title: "Butterfly", artist: "SMiLE.dk", genre: "balkan" },
-      { id: "Yn-oemgzlEU", alts: ["C_ZV6ZRmReU"], title: "Jan Egeland", artist: "Ylvis", genre: "balkan" },
-      { id: "klJhWr_FTaE", alts: ["SwtmahfsqPA"], title: "Stonehenge", artist: "Ylvis", genre: "balkan" },
-      { id: "z6A2LHGx8_A", alts: ["ATh2tjFAHmg"], title: "High Five", artist: "Sigrid", genre: "balkan" },
-      { id: "xzonQoON9eo", alts: [], title: "Don't Kill My Vibe", artist: "Sigrid", genre: "balkan" },
+  <!-- TOAST -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-      { id: "Nco_kh8xJDs", alts: ["mOJEcEkR1a8"], title: "Would?", artist: "Alice In Chains", genre: "rock" },
-      { id: "TAqZb52sgpU", alts: [], title: "Man in the Box", artist: "Alice In Chains", genre: "rock" },
-      { id: "zTuD8k3JvxQ", alts: [], title: "Them Bones", artist: "Alice In Chains", genre: "rock" },
-      { id: "CxKWTzr-k6s", alts: ["tkbgtVFlyCQ"], title: "Even Flow", artist: "Pearl Jam", genre: "rock" },
-      { id: "lm8oxC24QZc", alts: ["cl4cLEToPfc"], title: "Society", artist: "Eddie Vedder", genre: "rock" },
-      { id: "CD-E-LDc384", alts: ["87by1DjfxLw"], title: "Enter Sandman", artist: "Metallica", genre: "rock" },
-      { id: "Aiay8I5IPB8", alts: ["3UVFLXSkte0"], title: "How You Remind Me", artist: "Nickelback", genre: "rock" },
-      { id: "09LTT0xwdfw", alts: ["Ea6JCPUfito"], title: "Down With The Sickness", artist: "Disturbed", genre: "rock" },
-      { id: "3mbBbFH9fAg", alts: ["efc7njKAfgo"], title: "Black Hole Sun", artist: "Soundgarden", genre: "rock" },
-      { id: "7QU1nvuxaMA", alts: ["iO35Uv8DsJ0"], title: "Like a Stone", artist: "Audioslave", genre: "rock" },
-
-      { id: "ZX-e39HuTUw", alts: ["4Am_yWgWllM"], title: "Rullar Fram", artist: "Fronda", genre: "hiphop" },
-      { id: "eKQxYnWwIGc", alts: ["SIdq2QkOYzk"], title: "Dagboken", artist: "QBN Flow", genre: "hiphop" },
-      { id: "ciUA2GHN6BA", alts: ["ifpJE71_mkQ"], title: "Mammas Gata", artist: "Promoe ft. Timbuktu", genre: "hiphop" },
-      { id: "W_eepOSos88", alts: [], title: "Mister Cool", artist: "Snook", genre: "hiphop" },
-      { id: "eXvBjCO19QY", alts: ["M8Wj6-gPY0g"], title: "Changes", artist: "2Pac", genre: "hiphop" },
-
-      { id: "TR7FC-h0Fb8", alts: ["XIgj5HRR87g"], title: "Don't Make Me Get My Main", artist: "Cranius", genre: "gaming" },
-      { id: "xcPW4qVMVrc", alts: ["jidHPDAEHCQ"], title: "Big Blue Dress", artist: "Cranius", genre: "gaming" },
-      { id: "u_DZmgArjqU", alts: ["-wop47G2qeY"], title: "The Robots", artist: "Kraftwerk", genre: "gaming" },
-      { id: "6Rid4pS131M", alts: [], title: "Ulduar", artist: "Cranius", genre: "gaming" }
-    ];
-
-    const DEFAULT_CHANNELS = [
-      { id: "nymo", name: "Nyhetsmorgon", sub: "TV4 • Morgon & intervjuer", query: "Nyhetsmorgon TV4", hours: [6, 12], fallbackId: "74dKZdGK-jQ" },
-      { id: "efterfem", name: "Efter fem", sub: "TV4 • Aktuellt & gäster", query: "Efter fem TV4", hours: [16, 19], fallbackId: "u2zpX7iVlVc" },
-      { id: "tv4nyh", name: "TV4 Nyheterna", sub: "TV4 • Nyheter & Story", query: "TV4 Nyheterna", hours: [12, 23], fallbackId: "Uyu-NAf36N0" },
-      { id: "svt", name: "SVT", sub: "SVT • Nyheter & satir", query: "SVT Nyheter", hours: [7, 23], fallbackId: "C3qDiLqnGNw" }
-    ];
-
-    const STORAGE_KEY = "bombaos_v45_state";
-    const state = {
-      mode: "music",
-      fx: true,
-      useNoCookie: true,
-      activeList: [],
-      activeIndex: 0,
-      activeTrack: LIBRARY[0],
-      activeTitle: "Balkan & Party",
-      playlists: [],
-      channels: [...DEFAULT_CHANNELS],
-      recent: LIBRARY.slice(0, 4),
-      queue: [],
-      altCursor: 0,
-      ytReady: false,
-      player: null
-    };
-
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      if (saved) {
-        if (Array.isArray(saved.playlists)) state.playlists = saved.playlists;
-        if (Array.isArray(saved.channels) && saved.channels.length) state.channels = saved.channels;
-        if (Array.isArray(saved.recent) && saved.recent.length) state.recent = saved.recent;
-        if (typeof saved.fx === "boolean") state.fx = saved.fx;
-      }
-    } catch (_) {}
-
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        playlists: state.playlists,
-        channels: state.channels,
-        recent: state.recent.slice(0, 8),
-        fx: state.fx
-      }));
-    }
-
-    function thumb(id) { return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; }
-
-    function showToast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.add("show");
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
-    }
-
-    function extractYouTubeId(input) {
-      const s = (input || "").trim();
-      if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
-      const m = s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
-      return m ? m[1] : null;
-    }
-
-    function updateClock() {
-      const d = new Date();
-      document.getElementById("clock").textContent = d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
-    }
-    setInterval(updateClock, 15000);
-    updateClock();
-
-    /* RENDER DESKTOP */
-    function renderDesktop() {
-      const hero = state.activeTrack || LIBRARY[0];
-      document.getElementById("heroBg").style.backgroundImage = `url('${thumb(hero.id)}')`;
-      document.getElementById("heroTitle").textContent = `${hero.artist} — ${hero.title}`;
-      document.getElementById("heroSub").textContent = state.activeTitle || "Direktuppspelning via YouTube";
-      document.getElementById("miniTitle").textContent = `${hero.artist} — ${hero.title}`;
-
-      const recentEl = document.getElementById("recentList");
-      recentEl.innerHTML = state.recent.slice(0, 4).map((t, i) => `
-        <div class="recent-item" data-recent="${i}">
-          <img src="${thumb(t.id)}" alt="" loading="lazy" />
-          <div style="min-width:0;">
-            <div class="recent-item-title">${t.title}</div>
-            <div class="recent-item-sub">${t.artist}</div>
-          </div>
-          <span style="font-size:11px;color:#9aa0b2;">▶</span>
-        </div>
-      `).join("");
-
-      recentEl.querySelectorAll(".recent-item").forEach(el => {
-        el.onclick = () => {
-          const item = state.recent[Number(el.dataset.recent)];
-          if (item) playTrackList(state.recent, Number(el.dataset.recent), "Senast spelat", "music");
-        };
-      });
-
-      const genreGrid = document.getElementById("genreGrid");
-      genreGrid.innerHTML = GENRES.map(g => {
-        const count = LIBRARY.filter(t => t.genre === g.id).length;
-        return `
-          <div class="genre-card" style="--card-accent:${g.color}" data-genre="${g.id}">
-            <div class="genre-bg" style="background-image:url('${thumb(g.thumbId)}')"></div>
-            <div class="genre-scrim"></div>
-            <div class="genre-content">
-              <div class="genre-top">
-                <div class="genre-title">${g.name}</div>
-                <span class="genre-count">${count}</span>
-              </div>
-              <div class="genre-sub">${g.sub}</div>
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      genreGrid.querySelectorAll(".genre-card").forEach(el => {
-        el.onclick = () => {
-          const g = GENRES.find(x => x.id === el.dataset.genre);
-          const tracks = LIBRARY.filter(t => t.genre === g.id);
-          playTrackList(tracks, 0, g.name, "music");
-        };
-      });
-
-      const hour = new Date().getHours();
-      const tvGrid = document.getElementById("tvGrid");
-      tvGrid.innerHTML = state.channels.map((ch, idx) => {
-        const isNow = ch.hours && hour >= ch.hours[0] && hour < ch.hours[1];
-        return `
-          <div class="tv-card" data-ch="${idx}">
-            <div class="tv-top">
-              <div class="tv-name">${ch.name}</div>
-              <span class="tv-pill ${isNow ? "live" : ""}">${isNow ? "● AKTUELL" : "TV"}</span>
-            </div>
-            <div class="tv-sub">${ch.sub || ch.query}</div>
-          </div>
-        `;
-      }).join("");
-
-      tvGrid.querySelectorAll(".tv-card").forEach(el => {
-        el.onclick = () => openTvChannel(state.channels[Number(el.dataset.ch)]);
-      });
-
-      const dock = document.getElementById("playlistDock");
-      if (state.playlists.length === 0) {
-        dock.innerHTML = `<span class="pl-empty">Inga egna spellistor ännu — skapa en ny eller importera från Spotify CSV.</span>`;
-      } else {
-        dock.innerHTML = state.playlists.map((pl, idx) => `
-          <button class="pl-chip" data-pl="${idx}">
-            <span>♪ ${pl.name}</span>
-            <span style="color:var(--muted);font-size:11px;">${pl.tracks.length}</span>
-          </button>
-        `).join("");
-        dock.querySelectorAll(".pl-chip").forEach(btn => {
-          btn.onclick = () => {
-            const pl = state.playlists[Number(btn.dataset.pl)];
-            if (pl && pl.tracks.length) playTrackList(pl.tracks, 0, pl.name, "music");
-            else showToast("Spellistan är tom — sök en låt och spara den hit!");
-          };
-        });
-      }
-    }
-
-    /* YOUTUBE IFRAME ENGINE */
-    function loadTrack(track, autoplay = true) {
-      if (!track) return;
-      state.activeTrack = track;
-      state.altCursor = 0;
-
-      // Update recent
-      state.recent = [track, ...state.recent.filter(t => t.id !== track.id)].slice(0, 8);
-      saveState();
-
-      document.getElementById("nowTitle").textContent = track.title;
-      document.getElementById("nowArtist").textContent = track.artist;
-      document.getElementById("heroBg").style.backgroundImage = `url('${thumb(track.id)}')`;
-      document.getElementById("heroTitle").textContent = `${track.artist} — ${track.title}`;
-      document.getElementById("miniTitle").textContent = `${track.artist} — ${track.title}`;
-
-      renderPlayerIframe(track.id, autoplay);
-      renderListPane();
-      renderDesktop();
-    }
-
-    function renderPlayerIframe(videoId, autoplay = true) {
-      const mount = document.getElementById("ytPlayerMount");
-      const domain = state.useNoCookie ? "https://www.youtube-nocookie.com" : "https://www.youtube.com";
-      const src = `${domain}/embed/${videoId}?autoplay=${autoplay ? 1 : 0}&rel=0&modestbranding=1&enablejsapi=1`;
-      mount.innerHTML = `<iframe id="ytFrame" src="${src}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
-      document.getElementById("btnPlayPause").textContent = autoplay ? "⏸ Spelar" : "▶ Spela";
-      document.getElementById("miniPlay").textContent = autoplay ? "⏸" : "▶";
-    }
-
-    function playTrackList(list, startIndex, title, mode = "music") {
-      state.mode = mode;
-      state.activeList = list;
-      state.activeIndex = startIndex;
-      state.activeTitle = title;
-      setModeUI(mode);
-      document.getElementById("deckHeaderTitle").textContent = `MediaDeck — ${title}`;
-      document.getElementById("deckBackdrop").classList.add("open");
-      renderSidebar();
-      loadTrack(list[startIndex], true);
-    }
-
-    async function openTvChannel(ch) {
-      showToast(`Hämtar senaste från ${ch.name}...`);
-      try {
-        const res = await fetch(`/api/search?mode=latest&q=${encodeURIComponent(ch.query)}&limit=12`);
-        const data = await res.json();
-        const items = data.items || [];
-        if (items.length > 0) {
-          playTrackList(items, 0, ch.name, "tv");
-          return;
-        }
-      } catch (_) {}
-      playTrackList([{ id: ch.fallbackId, title: `${ch.name} (senaste reserv)`, artist: ch.name }], 0, ch.name, "tv");
-    }
-
-    function setModeUI(mode) {
-      document.getElementById("modeMusic").classList.toggle("active", mode === "music");
-      document.getElementById("modeTv").classList.toggle("active", mode === "tv");
-    }
-
-    function renderSidebar() {
-      const side = document.getElementById("deckSidebar");
-      if (state.mode === "tv") {
-        side.innerHTML = `<div class="side-group">Svensk TV</div>` +
-          state.channels.map((ch, i) => `
-            <button class="side-item ${state.activeTitle === ch.name ? "active" : ""}" data-side-ch="${i}">
-              <span>${ch.name}</span><span style="font-size:10px;opacity:0.7;">TV</span>
-            </button>
-          `).join("");
-        side.querySelectorAll("[data-side-ch]").forEach(b => {
-          b.onclick = () => openTvChannel(state.channels[Number(b.dataset.sideCh)]);
-        });
-      } else {
-        side.innerHTML = `<div class="side-group">Genrer</div>` +
-          GENRES.map(g => `
-            <button class="side-item ${state.activeTitle === g.name ? "active" : ""}" data-side-g="${g.id}">
-              <span>${g.name}</span>
-            </button>
-          `).join("") +
-          `<div class="side-group">Mina spellistor</div>` +
-          (state.playlists.length ? state.playlists.map((pl, i) => `
-            <button class="side-item ${state.activeTitle === pl.name ? "active" : ""}" data-side-pl="${i}">
-              <span>♪ ${pl.name}</span><span style="font-size:10px;">${pl.tracks.length}</span>
-            </button>
-          `).join("") : `<div style="padding:6px 10px;font-size:11px;color:var(--muted);">Inga listor än</div>`);
-
-        side.querySelectorAll("[data-side-g]").forEach(b => {
-          b.onclick = () => {
-            const g = GENRES.find(x => x.id === b.dataset.sideG);
-            playTrackList(LIBRARY.filter(t => t.genre === g.id), 0, g.name, "music");
-          };
-        });
-        side.querySelectorAll("[data-side-pl]").forEach(b => {
-          b.onclick = () => {
-            const pl = state.playlists[Number(b.dataset.sidePl)];
-            if (pl && pl.tracks.length) playTrackList(pl.tracks, 0, pl.name, "music");
-          };
-        });
-      }
-    }
-
-    function renderListPane() {
-      const pane = document.getElementById("listPane");
-      pane.innerHTML = state.activeList.map((t, i) => `
-        <div class="track-row ${i === state.activeIndex ? "active" : ""}" data-idx="${i}">
-          <span class="track-idx">${i === state.activeIndex ? "▶" : i + 1}</span>
-          <div style="min-width:0;">
-            <div class="track-title">${t.title}</div>
-            <div class="track-sub">${t.artist || t.channel || ""}</div>
-          </div>
-          <span style="font-size:11px;color:var(--muted);">${t.duration || ""}</span>
-        </div>
-      `).join("");
-
-      pane.querySelectorAll(".track-row").forEach(row => {
-        row.onclick = () => {
-          state.activeIndex = Number(row.dataset.idx);
-          loadTrack(state.activeList[state.activeIndex], true);
-        };
-      });
-    }
-
-    /* LIVE SEARCH */
-    const searchInput = document.getElementById("searchInput");
-    const searchDropdown = document.getElementById("searchDropdown");
-    let searchTimer = null;
-
-    searchInput.addEventListener("input", () => {
-      const q = searchInput.value.trim();
-      clearTimeout(searchTimer);
-      if (!q) { searchDropdown.classList.remove("open"); return; }
-
-      const directId = extractYouTubeId(q);
-      if (directId) {
-        searchDropdown.innerHTML = `
-          <div class="search-section-label">YouTube-länk upptäckt</div>
-          <div class="search-row">
-            <img class="search-thumb" src="${thumb(directId)}" />
-            <div class="search-meta">
-              <div class="search-title">Spela direkt (${directId})</div>
-              <div class="search-sub">YouTube</div>
-            </div>
-            <div class="search-actions">
-              <button class="pill-btn" id="playDirectBtn">▶ Spela</button>
-            </div>
-          </div>`;
-        searchDropdown.classList.add("open");
-        document.getElementById("playDirectBtn").onclick = () => {
-          playTrackList([{ id: directId, title: `YouTube ${directId}`, artist: "Direktlänk" }], 0, "Direktlänk", "music");
-          searchDropdown.classList.remove("open");
-        };
-        return;
-      }
-
-      const localMatches = LIBRARY.filter(t =>
-        (t.title + " " + t.artist).toLowerCase().includes(q.toLowerCase())
-      ).slice(0, 6);
-
-      renderSearchDropdown(localMatches, [], q, true);
-      searchTimer = setTimeout(async () => {
-        try {
-          const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=8`);
-          const data = await res.json();
-          renderSearchDropdown(localMatches, data.items || [], q, false);
-        } catch (_) {
-          renderSearchDropdown(localMatches, [], q, false);
-        }
-      }, 320);
-    });
-
-    function renderSearchDropdown(local, remote, q, loading) {
-      let html = "";
-      if (local.length) {
-        html += `<div class="search-section-label">I ditt bibliotek</div>` +
-          local.map((t, i) => searchRowHtml(t, "local", i)).join("");
-      }
-      html += `<div class="search-section-label">${loading ? "Söker på YouTube..." : "YouTube-resultat"}</div>`;
-      if (remote.length) {
-        html += remote.map((t, i) => searchRowHtml(t, "remote", i)).join("");
-      } else if (!loading) {
-        html += `<div style="padding:8px 10px;font-size:12px;color:var(--muted);">Inga externa träffar (kontrollera att Netlify-funktionen körs på /api/search).</div>`;
-      }
-      searchDropdown.innerHTML = html;
-      searchDropdown.classList.add("open");
-
-      searchDropdown.querySelectorAll("[data-act]").forEach(btn => {
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          const pool = btn.dataset.pool === "local" ? local : remote;
-          const item = pool[Number(btn.dataset.i)];
-          if (!item) return;
-          if (btn.dataset.act === "play") {
-            playTrackList([item], 0, `Sök: ${q}`, "music");
-            searchDropdown.classList.remove("open");
-          } else if (btn.dataset.act === "save") {
-            addTrackToPlaylistPrompt(item);
-          }
-        };
-      });
-    }
-
-    function searchRowHtml(t, pool, i) {
-      return `
-        <div class="search-row">
-          <img class="search-thumb" src="${thumb(t.id)}" alt="" />
-          <div class="search-meta">
-            <div class="search-title">${t.title}</div>
-            <div class="search-sub">${t.artist || t.channel || ""} ${t.duration ? "• " + t.duration : ""}</div>
-          </div>
-          <div class="search-actions">
-            <button class="icon-btn sm" data-act="play" data-pool="${pool}" data-i="${i}">▶</button>
-            <button class="icon-btn sm" data-act="save" data-pool="${pool}" data-i="${i}">+ Lista</button>
-          </div>
-        </div>`;
-    }
-
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest(".search-wrap")) searchDropdown.classList.remove("open");
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        searchInput.focus();
-      }
-    });
-
-    /* PLAYLISTS & CSV */
-    function addTrackToPlaylistPrompt(track) {
-      if (state.playlists.length === 0) {
-        const name = prompt("Du har ingen spellista än. Vad ska den heta?", "Mina favoriter");
-        if (!name) return;
-        state.playlists.push({ name: name.trim(), tracks: [track] });
-      } else {
-        const names = state.playlists.map((p, i) => `${i + 1}. ${p.name}`).join("\n");
-        const pick = prompt(`Välj nummer att spara "${track.title}" i:\n${names}`, "1");
-        const idx = parseInt(pick, 10) - 1;
-        if (state.playlists[idx]) state.playlists[idx].tracks.push(track);
-        else return;
-      }
-      saveState();
-      renderDesktop();
-      renderSidebar();
-      showToast(`Sparade "${track.title}" i spellistan.`);
-    }
-
-    document.getElementById("btnNewPlaylist").onclick = () => {
-      const name = prompt("Namn på ny spellista:");
-      if (!name || !name.trim()) return;
-      state.playlists.push({ name: name.trim(), tracks: [] });
-      saveState();
-      renderDesktop();
-      showToast(`Skapade "${name.trim()}"`);
-    };
-
-    document.getElementById("btnImportCsv").onclick = () => document.getElementById("csvFileInput").click();
-    document.getElementById("csvFileInput").onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const text = await file.text();
-      const lines = text.split(/\r?\n/).filter(Boolean).slice(1, 26);
-      const tracks = [];
-      showToast(`Matchar ${lines.length} spår från CSV mot YouTube...`);
-      for (const line of lines) {
-        const cols = line.split(",").map(c => c.replace(/^"|"$/g, "").trim());
-        const title = cols[1] || cols[0];
-        const artist = cols[3] || cols[1] || "";
-        if (!title) continue;
-        try {
-          const res = await fetch(`/api/search?q=${encodeURIComponent(artist + " " + title)}&limit=1`);
-          const data = await res.json();
-          if (data.items && data.items[0]) tracks.push(data.items[0]);
-        } catch (_) {}
-      }
-      if (tracks.length) {
-        const plName = file.name.replace(/\.csv$/i, "");
-        state.playlists.push({ name: plName, tracks });
-        saveState();
-        renderDesktop();
-        showToast(`Importerade ${tracks.length} låtar till "${plName}"!`);
-      } else {
-        showToast("Kunde inte matcha låtar (kräver /api/search på Netlify).");
-      }
-      e.target.value = "";
-    };
-
-    /* CONTROLS */
-    document.getElementById("btnHome").onclick = () => document.getElementById("deckBackdrop").classList.remove("open");
-    document.getElementById("btnCloseDeck").onclick = () => document.getElementById("deckBackdrop").classList.remove("open");
-    document.getElementById("btnMinDeck").onclick = () => document.getElementById("deckBackdrop").classList.remove("open");
-    document.getElementById("heroOpenDeckBtn").onclick = () => document.getElementById("deckBackdrop").classList.add("open");
-    document.getElementById("heroPlayBtn").onclick = () => playTrackList(LIBRARY, 0, "Balkan & Party", "music");
-    document.getElementById("heroShuffleBtn").onclick = () => shuffleAll();
-    document.getElementById("btnShuffleAll").onclick = () => shuffleAll();
-    document.getElementById("btnClearRecent").onclick = () => { state.recent = []; saveState(); renderDesktop(); };
-    document.getElementById("btnAddToList").onclick = () => state.activeTrack && addTrackToPlaylistPrompt(state.activeTrack);
-    document.getElementById("btnAddChannel").onclick = () => {
-      const name = prompt("Namn på kanalen:");
-      const query = prompt("Sökord eller @kanalnamn på YouTube:");
-      if (!name || !query) return;
-      state.channels.push({ id: "ch_" + Date.now(), name: name.trim(), sub: query.trim(), query: query.trim(), fallbackId: "H1wfARfDY4s" });
-      saveState();
-      renderDesktop();
-      showToast(`La till TV-kanalen "${name.trim()}"`);
-    };
-
-    document.getElementById("modeMusic").onclick = () => {
-      state.mode = "music"; setModeUI("music");
-      playTrackList(LIBRARY.filter(t => t.genre === "balkan"), 0, "Balkan & Party", "music");
-    };
-    document.getElementById("modeTv").onclick = () => {
-      state.mode = "tv"; setModeUI("tv");
-      openTvChannel(state.channels[0]);
-    };
-
-    document.getElementById("btnPrev").onclick = () => {
-      if (!state.activeList.length) return;
-      state.activeIndex = (state.activeIndex - 1 + state.activeList.length) % state.activeList.length;
-      loadTrack(state.activeList[state.activeIndex], true);
-    };
-    document.getElementById("btnNext").onclick = () => nextTrack();
-    document.getElementById("miniNext").onclick = () => nextTrack();
-    document.getElementById("miniPlay").onclick = () => document.getElementById("deckBackdrop").classList.add("open");
-    document.getElementById("btnPlayPause").onclick = () => renderPlayerIframe(state.activeTrack.id, true);
-
-    document.getElementById("btnToggleDomain").onclick = () => {
-      state.useNoCookie = !state.useNoCookie;
-      renderPlayerIframe(state.activeTrack.id, true);
-      showToast(state.useNoCookie ? "Bytte till youtube-nocookie.com" : "Bytte till youtube.com");
-    };
-
-    document.getElementById("btnAltSource").onclick = () => {
-      const t = state.activeTrack;
-      if (!t || !t.alts || !t.alts.length) return showToast("Ingen extra reservkälla för detta klipp.");
-      const nextId = t.alts[state.altCursor % t.alts.length];
-      state.altCursor++;
-      renderPlayerIframe(nextId, true);
-      showToast("Bytte till reservkälla.");
-    };
-
-    function nextTrack() {
-      if (!state.activeList.length) return;
-      state.activeIndex = (state.activeIndex + 1) % state.activeList.length;
-      loadTrack(state.activeList[state.activeIndex], true);
-    }
-
-    function shuffleAll() {
-      const shuffled = [...LIBRARY].sort(() => Math.random() - 0.5);
-      playTrackList(shuffled, 0, "Slumpad mix", "music");
-    }
-
-    /* CANVAS FX */
-    const canvas = document.getElementById("fx-canvas");
-    const ctx = canvas.getContext("2d");
-    let particles = [];
-    function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    }
-    window.addEventListener("resize", resizeCanvas);
-    resizeCanvas();
-    for (let i = 0; i < 36; i++) {
-      particles.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        r: Math.random() * 1.8 + 0.6,
-        vy: Math.random() * 0.25 + 0.08,
-        a: Math.random() * 0.45 + 0.1
-      });
-    }
-    function loopFx() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (state.fx) {
-        for (const p of particles) {
-          p.y -= p.vy;
-          if (p.y < -10) { p.y = canvas.height + 10; p.x = Math.random() * canvas.width; }
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(245, 158, 11, ${p.a})`;
-          ctx.fill();
-        }
-      }
-      requestAnimationFrame(loopFx);
-    }
-    loopFx();
-
-    document.getElementById("btnFx").onclick = () => {
-      state.fx = !state.fx;
-      document.getElementById("btnFx").textContent = `FX: ${state.fx ? "PÅ" : "AV"}`;
-      saveState();
-    };
-
-    renderDesktop();
-  </script>
+  <script type="module" src="./main.js"></script>
 </body>
 </html>
