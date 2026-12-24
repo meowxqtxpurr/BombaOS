@@ -1,6 +1,17 @@
-// BombaOS v5.0 — Real YouTube IFrame API Engine + True PiP + Auto-Next + Queue + Blind Quiz Audio
+// BombaOS v5.1 — Single-Instance YouTube IFrame API Engine + Lazy On-Demand Resolver + True PiP + Blind Quiz Audio
 
-import { state, saveState, emit, setAccent, thumb, formatTime } from "./store.js";
+import {
+  state,
+  saveState,
+  emit,
+  setAccent,
+  thumb,
+  trackThumb,
+  trackKey,
+  getCachedVideoId,
+  setCachedVideoId,
+  formatTime
+} from "./store.js";
 import { openWindow, closeWindow, syncDockIndicators } from "./windows.js";
 import { showToast } from "./modal.js";
 
@@ -12,11 +23,12 @@ let fallbackTimer = null;
 let progressTimer = null;
 let isSeeking = false;
 let currentVolume = 85;
+let loadSeq = 0;
+const inflightResolves = new Map();
 
 export function initPlayer() {
   loadYouTubeApi();
 
-  // Seekbar interaction
   const seekBar = document.getElementById("seekBar");
   seekBar.addEventListener("input", () => { isSeeking = true; });
   seekBar.addEventListener("change", () => {
@@ -27,7 +39,6 @@ export function initPlayer() {
     isSeeking = false;
   });
 
-  // Volume slider
   const volSlider = document.getElementById("volSlider");
   volSlider.addEventListener("input", () => {
     currentVolume = Number(volSlider.value);
@@ -65,13 +76,60 @@ function loadYouTubeApi() {
   document.head.appendChild(tag);
 }
 
+// Resolves a track's YouTube video ID on demand via /api/search and permanently caches it
+export async function resolveTrackId(track) {
+  if (!track) return null;
+  const cached = getCachedVideoId(track);
+  if (cached) {
+    track.id = cached;
+    return cached;
+  }
+
+  const key = trackKey(track);
+  if (inflightResolves.has(key)) return inflightResolves.get(key);
+
+  const q = `${track.artist || track.channel || ""} ${track.title || ""}`.trim();
+  if (!q) return null;
+
+  const promise = (async () => {
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=3`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const items = data.items || [];
+      if (items.length && items[0].id) {
+        setCachedVideoId(track, items[0].id);
+        if (!track.alts || !track.alts.length) {
+          track.alts = items.slice(1).map(x => x.id).filter(Boolean);
+        }
+        return items[0].id;
+      }
+    } catch (_) {}
+    return null;
+  })().finally(() => {
+    inflightResolves.delete(key);
+  });
+
+  inflightResolves.set(key, promise);
+  return promise;
+}
+
+function prefetchNextTrack() {
+  const next = state.queue.length
+    ? state.queue[0]
+    : state.activeList.length > 1
+    ? state.activeList[(state.activeIndex + 1) % state.activeList.length]
+    : null;
+  if (next && !getCachedVideoId(next)) {
+    resolveTrackId(next).catch(() => {});
+  }
+}
+
 function mountOrLoad(videoId, autoplay = true, startSeconds = 0) {
   if (!videoId) return;
 
   if (!ytApiReady || !window.YT || !window.YT.Player) {
     pendingVideo = { videoId, autoplay, startSeconds };
-    // Wait briefly for the YouTube IFrame API before falling back to a raw iframe
-    // so we avoid creating two back-to-back embed iframes on initial playback.
     clearTimeout(fallbackTimer);
     fallbackTimer = setTimeout(() => {
       if (ytApiReady || !pendingVideo) return;
@@ -99,7 +157,6 @@ function mountOrLoad(videoId, autoplay = true, startSeconds = 0) {
     }
   }
 
-  // Create real YT.Player instance
   const mount = document.getElementById("ytPlayerMount");
   mount.innerHTML = `<div id="ytPlayerInner"></div>`;
 
@@ -129,21 +186,18 @@ function mountOrLoad(videoId, autoplay = true, startSeconds = 0) {
           setPlayingUI(false);
         } else if (e.data === S.ENDED) {
           setPlayingUI(false);
-          if (!state.isBlind) {
-            nextTrack();
-          }
+          if (!state.isBlind) nextTrack();
           emit("player:ended");
         }
       },
       onError: () => {
-        // Automatically try alternate source if available
         const t = state.activeTrack;
         if (t && Array.isArray(t.alts) && t.alts.length > state.altCursor) {
           const altId = t.alts[state.altCursor++];
           showToast("Klippet blockerades — byter automatiskt till reservkälla…");
           mountOrLoad(altId, true, 0);
         } else {
-          showToast("Kunde inte spela klippet (testa Byt domän eller Reserv).");
+          showToast("Kunde inte spela klippet (testa Domän eller Reserv).");
         }
       }
     }
@@ -187,26 +241,44 @@ function startProgressLoop() {
   }, 500);
 }
 
-export function loadTrack(track, autoplay = true, startSeconds = 0) {
+export async function loadTrack(track, autoplay = true, startSeconds = 0) {
   if (!track) return;
+  const mySeq = ++loadSeq;
   state.activeTrack = track;
   state.altCursor = 0;
 
   if (!state.isBlind) {
-    state.recent = [track, ...state.recent.filter(t => t.id !== track.id)].slice(0, 8);
-    saveState();
-
     document.getElementById("nowTitle").textContent = track.title || "Okänd titel";
     document.getElementById("nowArtist").textContent = track.artist || track.channel || "BombaOS";
     document.getElementById("miniTitle").textContent = `${track.artist || track.channel || "Spelar"} — ${track.title}`;
-    document.getElementById("ambilightGlow").style.backgroundImage = `url('${thumb(track.id)}')`;
+    document.getElementById("ambilightGlow").style.backgroundImage = `url('${trackThumb(track)}')`;
 
     if (state.mode === "tv") setAccent("tv");
     else if (track.genre) setAccent(track.genre);
+    emit("player:track", track);
   }
 
-  mountOrLoad(track.id, autoplay, startSeconds);
-  emit("player:track", track);
+  let vid = getCachedVideoId(track);
+  if (!vid) {
+    if (!state.isBlind) showToast(`Hämtar "${track.title}" från YouTube…`);
+    vid = await resolveTrackId(track);
+    if (mySeq !== loadSeq) return; // User already skipped to another song
+    if (!vid) {
+      showToast(`Kunde inte hitta "${track.title}" (kräver /api/search på Netlify).`);
+      return;
+    }
+  }
+
+  if (!state.isBlind) {
+    const key = trackKey(track);
+    state.recent = [track, ...state.recent.filter(t => trackKey(t) !== key)].slice(0, 8);
+    saveState();
+    document.getElementById("ambilightGlow").style.backgroundImage = `url('${thumb(vid)}')`;
+    emit("player:track", track);
+  }
+
+  mountOrLoad(vid, autoplay, startSeconds);
+  prefetchNextTrack();
 }
 
 export function playTrackList(list, startIndex = 0, title = "Spellista", mode = "music") {
@@ -216,6 +288,7 @@ export function playTrackList(list, startIndex = 0, title = "Spellista", mode = 
   state.activeList = list;
   state.activeIndex = Math.max(0, Math.min(startIndex, list.length - 1));
   state.activeTitle = title;
+  state.listFilter = "";
 
   document.getElementById("deckHeaderTitle").textContent = `MediaDeck — ${title}`;
   document.getElementById("deckModeBadge").textContent = mode === "tv" ? "BROADCAST" : "HI-FI";
@@ -229,13 +302,17 @@ export function playTrackList(list, startIndex = 0, title = "Spellista", mode = 
   emit("deck:refresh");
 }
 
-export function playBlindClip(track, startSeconds = 25) {
+export async function playBlindClip(track, startSeconds = 25) {
   const win = document.getElementById("win-mediadeck");
   state.isBlind = true;
   state.isPip = false;
   win.classList.remove("open", "is-pip", "is-cinema", "maximized");
   win.classList.add("is-blind");
-  mountOrLoad(track.id, true, startSeconds);
+
+  const vid = await resolveTrackId(track);
+  if (!vid) return false;
+  mountOrLoad(vid, true, startSeconds);
+  return true;
 }
 
 export function exitBlindMode() {
@@ -295,7 +372,10 @@ export function toggleDomain() {
   state.useNoCookie = !state.useNoCookie;
   saveState();
   destroyPlayer();
-  if (state.activeTrack) mountOrLoad(state.activeTrack.id, true, 0);
+  if (state.activeTrack) {
+    const vid = getCachedVideoId(state.activeTrack);
+    if (vid) mountOrLoad(vid, true, 0);
+  }
   showToast(state.useNoCookie ? "Bytte till youtube-nocookie.com" : "Bytte till youtube.com");
 }
 

@@ -1,7 +1,7 @@
-// BombaOS v5.0 — Toast, In-OS Glass Modals (Zero browser prompt()) & Spotlight Command Palette
+// BombaOS v5.1 — Toast, In-OS Glass Modals & Spotlight Command Palette (350+ Track Aware)
 
 import { LIBRARY } from "./data.js";
-import { state, esc, thumb, extractYouTubeId, emit } from "./store.js";
+import { state, esc, trackThumb, extractYouTubeId } from "./store.js";
 
 /* ================= TOAST ================= */
 export function showToast(msg) {
@@ -10,7 +10,7 @@ export function showToast(msg) {
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove("show"), 2800);
+  showToast._t = setTimeout(() => el.classList.remove("show"), 3000);
 }
 
 /* ================= IN-OS GLASS MODAL ================= */
@@ -137,9 +137,10 @@ export function closeSpotlight() {
 
 function getQuickCommands() {
   return [
-    { kind: "cmd", icon: "⚡", title: "Slumpa all musik", sub: "Startar en slumpad mix ur hela biblioteket", run: () => spotCallbacks.shuffleAll?.() },
-    { kind: "cmd", icon: "✦", title: "Öppna Party Deck (Lyckohjul & Kortlek)", sub: "Festspel för soffa & TV", run: () => spotCallbacks.openParty?.() },
-    { kind: "cmd", icon: "?", title: "Starta Auto-Musikquiz", sub: "Gissa låten från dina egna spellistor", run: () => spotCallbacks.openQuiz?.("music") },
+    { kind: "cmd", icon: "⚡", title: `Slumpa all musik (${LIBRARY.length} låtar)`, sub: "Startar en slumpad mix ur hela biblioteket", run: () => spotCallbacks.shuffleAll?.() },
+    { kind: "cmd", icon: "✦", title: "Öppna Party Deck (7 Hjul & 8 Kortlekar)", sub: "BombaWheel, 5 Sekunder!, Pest eller Kolera & Med Andra Ord", run: () => spotCallbacks.openParty?.() },
+    { kind: "cmd", icon: "?", title: "Starta Auto-Musikquiz", sub: "Gissa låten från dina 10 genrer eller egna spellistor", run: () => spotCallbacks.openQuiz?.("music") },
+    { kind: "cmd", icon: "🏆", title: "Öppna Klassiskt Quiz (120 frågor)", sub: "8 teman eller slumpat Mega-Quiz", run: () => spotCallbacks.openQuiz?.("classic") },
     { kind: "cmd", icon: "🎛", title: "Öppna Poängtavla & Soundboard", sub: "Lagpoäng, timer och ljudeffekter", run: () => spotCallbacks.openScoreboard?.() },
     { kind: "cmd", icon: "▣", title: "Växla till Svensk TV-tuner", sub: "Nyhetsmorgon, Efter fem, TV4 & SVT", run: () => spotCallbacks.switchWorkspace?.("tv") },
     { kind: "cmd", icon: "+", title: "Skapa ny spellista", sub: "Spara egna låtfavoriter", run: () => spotCallbacks.createPlaylist?.() },
@@ -172,8 +173,8 @@ function handleSpotlightQuery(q) {
   const ql = q.toLowerCase();
   const cmdMatches = getQuickCommands().filter(c => (c.title + " " + c.sub).toLowerCase().includes(ql));
   const localMatches = LIBRARY
-    .filter(t => (t.title + " " + t.artist + " " + t.genre).toLowerCase().includes(ql))
-    .slice(0, 6)
+    .filter(t => `${t.title} ${t.artist} ${t.genre} ${t.album || ""}`.toLowerCase().includes(ql))
+    .slice(0, 12)
     .map(track => ({ kind: "track", track, queryLabel: `Sök: ${q}` }));
 
   const channelMatches = state.channels
@@ -183,7 +184,7 @@ function handleSpotlightQuery(q) {
   const groups = [];
   if (cmdMatches.length) groups.push({ label: "Kommandon", items: cmdMatches });
   if (channelMatches.length) groups.push({ label: "Svensk TV", items: channelMatches });
-  if (localMatches.length) groups.push({ label: "I ditt bibliotek", items: localMatches });
+  if (localMatches.length) groups.push({ label: `I ditt bibliotek (${LIBRARY.length} låtar)`, items: localMatches });
 
   spotItems = groups.flatMap(g => g.items);
   renderSpotlightList(groups, true);
@@ -236,7 +237,7 @@ function renderSpotlightList(groups, loadingRemote, emptyRemote = false) {
         const t = item.track;
         html += `
           <div class="spot-row ${myIdx === spotSelected ? "selected" : ""}" data-spot-idx="${myIdx}">
-            <img class="spot-thumb" src="${thumb(t.id)}" alt="" />
+            <img class="spot-thumb" src="${trackThumb(t)}" alt="" loading="lazy" />
             <div style="min-width:0;">
               <div class="spot-title">${esc(t.title)}</div>
               <div class="spot-sub">${esc(t.artist || t.channel || "")}${t.duration ? " • " + esc(t.duration) : ""}</div>

@@ -1,6 +1,7 @@
-// BombaOS v5.0 — Reactive Store, Persistence & Safe Utilities
+// BombaOS v5.1 — Reactive Store, Smart Content Merge, YouTube ID Cache & Safe Utilities
 
 import {
+  GENRES,
   LIBRARY,
   DEFAULT_CHANNELS,
   DEFAULT_WHEEL_PRESETS,
@@ -10,9 +11,11 @@ import {
 
 const STORAGE_KEY_V5 = "bombaos_v50_state";
 const STORAGE_KEY_V45 = "bombaos_v45_state";
+const ID_CACHE_KEY = "bombaos_yt_id_cache_v1";
 
 export const state = {
   workspace: "music", // 'music' | 'tv' | 'party'
+  moodFilter: "all",  // 'all' | 'party' | 'rock' | 'hiphop' | 'chill'
   accent: "balkan",
   mode: "music", // 'music' | 'tv'
   fx: true,
@@ -22,6 +25,7 @@ export const state = {
   isCinema: false,
   isBlind: false,
   listTab: "tracks", // 'tracks' | 'queue'
+  listFilter: "",
 
   activeList: [...LIBRARY],
   activeIndex: 0,
@@ -43,13 +47,88 @@ export const state = {
   ]
 };
 
-// Load persisted state (with seamless v4.5 migration!)
+// Persistent cache for on-demand YouTube track resolution
+let ytIdCache = {};
+try {
+  const rawCache = localStorage.getItem(ID_CACHE_KEY);
+  if (rawCache) ytIdCache = JSON.parse(rawCache) || {};
+} catch (_) {
+  ytIdCache = {};
+}
+
+export function trackKey(track) {
+  if (!track) return "";
+  return `${(track.artist || track.channel || "").trim().toLowerCase()}::${(track.title || "").trim().toLowerCase()}`;
+}
+
+export function getCachedVideoId(track) {
+  if (!track) return null;
+  if (track.id && /^[a-zA-Z0-9_-]{11}$/.test(track.id)) return track.id;
+  const key = trackKey(track);
+  return ytIdCache[key] || null;
+}
+
+export function setCachedVideoId(track, videoId) {
+  if (!track || !videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return;
+  track.id = videoId;
+  const key = trackKey(track);
+  if (key) {
+    ytIdCache[key] = videoId;
+    try {
+      localStorage.setItem(ID_CACHE_KEY, JSON.stringify(ytIdCache));
+    } catch (_) {}
+  }
+}
+
+export function getGenreCover(genreId) {
+  const g = GENRES.find(x => x.id === genreId);
+  return g ? g.cover : "./assets/wallpaper-obsidian.webp";
+}
+
+export function trackThumb(track) {
+  const vid = getCachedVideoId(track);
+  if (vid) return thumb(vid);
+  return getGenreCover(track?.genre);
+}
+
+// Smart merger: upgrades built-in decks/wheels/quizzes with newly added content
+// while preserving any custom items/decks/quizzes the user created!
+function mergeById(defaults, saved, arrayField, keyFn) {
+  if (!Array.isArray(saved) || !saved.length) return structuredClone(defaults);
+  const savedMap = new Map(saved.map(item => [item.id, item]));
+  const defaultIds = new Set(defaults.map(item => item.id));
+  const merged = [];
+
+  for (const def of defaults) {
+    const prev = savedMap.get(def.id);
+    if (!prev) {
+      merged.push(structuredClone(def));
+    } else {
+      const combined = [...(def[arrayField] || [])];
+      const existingKeys = new Set(combined.map(keyFn));
+      for (const entry of prev[arrayField] || []) {
+        const k = keyFn(entry);
+        if (!existingKeys.has(k)) {
+          existingKeys.add(k);
+          combined.push(entry);
+        }
+      }
+      merged.push({ ...structuredClone(def), ...prev, [arrayField]: combined });
+    }
+  }
+
+  for (const prev of saved) {
+    if (!defaultIds.has(prev.id)) {
+      merged.push(prev);
+    }
+  }
+  return merged;
+}
+
 function loadState() {
   try {
     let raw = localStorage.getItem(STORAGE_KEY_V5);
-    if (!raw) {
-      raw = localStorage.getItem(STORAGE_KEY_V45);
-    }
+    if (!raw) raw = localStorage.getItem(STORAGE_KEY_V45);
     if (!raw) return;
     const saved = JSON.parse(raw);
     if (!saved || typeof saved !== "object") return;
@@ -59,10 +138,11 @@ function loadState() {
     if (Array.isArray(saved.recent) && saved.recent.length) state.recent = saved.recent;
     if (typeof saved.fx === "boolean") state.fx = saved.fx;
     if (typeof saved.useNoCookie === "boolean") state.useNoCookie = saved.useNoCookie;
-    if (Array.isArray(saved.wheelPresets) && saved.wheelPresets.length) state.wheelPresets = saved.wheelPresets;
-    if (Array.isArray(saved.partyDecks) && saved.partyDecks.length) state.partyDecks = saved.partyDecks;
-    if (Array.isArray(saved.quizzes) && saved.quizzes.length) state.quizzes = saved.quizzes;
     if (Array.isArray(saved.teams) && saved.teams.length) state.teams = saved.teams;
+
+    state.wheelPresets = mergeById(DEFAULT_WHEEL_PRESETS, saved.wheelPresets, "items", x => String(x).trim().toLowerCase());
+    state.partyDecks = mergeById(DEFAULT_PARTY_DECKS, saved.partyDecks, "cards", x => String(x).trim().toLowerCase());
+    state.quizzes = mergeById(DEFAULT_QUIZZES, saved.quizzes, "questions", q => String(q?.q || "").trim().toLowerCase());
 
     if (state.recent[0]) {
       state.activeTrack = state.recent[0];
@@ -109,14 +189,13 @@ export function emit(event, payload) {
 }
 
 export function setAccent(accent) {
-  const valid = ["balkan", "rock", "hiphop", "gaming", "tv", "party"];
+  const valid = ["balkan", "rock", "metal", "eurodance", "hiphop", "rap", "electronic", "svenskt", "chill", "gaming", "tv", "party"];
   const next = valid.includes(accent) ? accent : "balkan";
   state.accent = next;
   document.body.setAttribute("data-accent", next);
   emit("accent:change", next);
 }
 
-// Safe HTML escaping — prevents malformed titles or XSS
 export function esc(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -144,7 +223,6 @@ export function formatTime(sec) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-// RFC-style CSV line parser that respects quoted commas
 export function parseCsvLine(line) {
   const out = [];
   let cur = "";

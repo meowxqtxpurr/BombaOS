@@ -1,7 +1,7 @@
-// BombaOS v5.0 — MediaDeck v2 Window, Playlist Popover & Spotify CSV Import
+// BombaOS v5.1 — MediaDeck v2 Window, Unlimited Instant CSV Import, Inline List Search & 10 Genres
 
 import { GENRES, LIBRARY } from "../core/data.js";
-import { state, saveState, on, emit, esc, parseCsvLine } from "../core/store.js";
+import { state, saveState, on, emit, esc, parseCsvLine, extractYouTubeId, trackKey } from "../core/store.js";
 import {
   loadTrack,
   playTrackList,
@@ -20,7 +20,6 @@ import { openTvChannel } from "./tv.js";
 import { openModal, showToast } from "../core/modal.js";
 
 export function initMediaDeck() {
-  // Transport & Header controls
   document.getElementById("btnPlayPause").onclick = togglePlayPause;
   document.getElementById("btnNext").onclick = nextTrack;
   document.getElementById("btnPrev").onclick = prevTrack;
@@ -29,21 +28,18 @@ export function initMediaDeck() {
   document.getElementById("btnCinema").onclick = toggleCinema;
   document.getElementById("btnPipDeck").onclick = enterPip;
 
-  // Override close button for mediadeck to also pause cleanly
   document.querySelector('[data-win-close="mediadeck"]').onclick = closeMediaDeck;
 
-  // PiP Hover controls
   document.getElementById("pipExpandBtn").onclick = exitPip;
   document.getElementById("pipPrevBtn").onclick = prevTrack;
   document.getElementById("pipPlayBtn").onclick = togglePlayPause;
   document.getElementById("pipNextBtn").onclick = nextTrack;
   document.getElementById("pipCloseBtn").onclick = closeMediaDeck;
 
-  // Mini-player controls in topbar
   document.getElementById("miniTitleBtn").onclick = () => {
     if (state.isPip) exitPip();
     else {
-      if (!state.activeList.length) playTrackList(LIBRARY, 0, "Balkan & Party", "music");
+      if (!state.activeList.length) playTrackList(LIBRARY, 0, "Alla låtar", "music");
       else exitPip();
     }
   };
@@ -54,7 +50,6 @@ export function initMediaDeck() {
     else enterPip();
   };
 
-  // List Tabs (Spellista / Spelkö)
   document.querySelectorAll("[data-list-tab]").forEach(btn => {
     btn.onclick = () => {
       state.listTab = btn.dataset.listTab;
@@ -63,7 +58,19 @@ export function initMediaDeck() {
     };
   });
 
-  // Save track popover
+  // Inject inline search filter input above listPane once
+  const listCol = document.querySelector(".list-column");
+  if (listCol && !document.getElementById("deckListFilter")) {
+    const filterBar = document.createElement("div");
+    filterBar.className = "list-filter-bar";
+    filterBar.innerHTML = `<input id="deckListFilter" class="list-filter-input" type="text" placeholder="Filtrera låtar i listan…" autocomplete="off" />`;
+    listCol.insertBefore(filterBar, document.getElementById("listPane"));
+    document.getElementById("deckListFilter").addEventListener("input", (e) => {
+      state.listFilter = e.target.value.trim().toLowerCase();
+      renderListPane();
+    });
+  }
+
   const saveBtn = document.getElementById("btnSaveTrack");
   const popover = document.getElementById("savePopover");
   saveBtn.onclick = (e) => {
@@ -75,15 +82,15 @@ export function initMediaDeck() {
     if (!e.target.closest(".popover-anchor")) popover.classList.remove("open");
   });
 
-  // CSV file input handler
   document.getElementById("csvFileInput").onchange = handleCsvImport;
 
-  // Subscriptions
   on("player:track", () => {
     renderSidebar();
     renderListPane();
   });
   on("deck:refresh", () => {
+    const f = document.getElementById("deckListFilter");
+    if (f) f.value = state.listFilter || "";
     renderSidebar();
     renderListPane();
   });
@@ -127,9 +134,10 @@ function renderSavePopover() {
     return;
   }
 
+  const key = trackKey(track);
   let html = state.playlists
     .map((pl, idx) => {
-      const exists = pl.tracks.some(t => t.id === track.id);
+      const exists = pl.tracks.some(t => trackKey(t) === key);
       return `
         <button class="save-pop-item" data-save-pl="${idx}">
           <span>${exists ? "✓ " : ""}${esc(pl.name)}</span>
@@ -145,7 +153,7 @@ function renderSavePopover() {
     btn.onclick = () => {
       const pl = state.playlists[Number(btn.dataset.savePl)];
       if (!pl) return;
-      const existingIdx = pl.tracks.findIndex(t => t.id === track.id);
+      const existingIdx = pl.tracks.findIndex(t => trackKey(t) === key);
       if (existingIdx >= 0) {
         pl.tracks.splice(existingIdx, 1);
         showToast(`Tog bort "${track.title}" från ${pl.name}`);
@@ -189,14 +197,20 @@ export function renderSidebar() {
   }
 
   side.innerHTML =
-    `<div class="side-group">Genrer</div>` +
-    GENRES.map(
-      g => `
-      <button class="side-item ${state.activeTitle === g.name ? "active" : ""}" data-side-g="${esc(g.id)}">
-        <span>${esc(g.name)}</span>
-      </button>`
-    ).join("") +
-    `<div class="side-group">Mina spellistor</div>` +
+    `<div class="side-group">Genrer (${GENRES.length})</div>` +
+    `<button class="side-item ${state.activeTitle === "Hela biblioteket" ? "active" : ""}" id="sideAllTracks">
+      <span>★ Alla låtar</span>
+      <span class="mono" style="font-size:10px;">${LIBRARY.length}</span>
+    </button>` +
+    GENRES.map(g => {
+      const count = LIBRARY.filter(t => t.genre === g.id).length;
+      return `
+        <button class="side-item ${state.activeTitle === g.name ? "active" : ""}" data-side-g="${esc(g.id)}">
+          <span>${esc(g.name)}</span>
+          <span class="mono" style="font-size:10px;opacity:0.75;">${count}</span>
+        </button>`;
+    }).join("") +
+    `<div class="side-group">Mina spellistor (${state.playlists.length})</div>` +
     (state.playlists.length
       ? state.playlists
           .map(
@@ -208,6 +222,10 @@ export function renderSidebar() {
           )
           .join("")
       : `<div style="padding:6px 10px;font-size:11px;color:var(--muted);">Inga egna listor än</div>`);
+
+  document.getElementById("sideAllTracks").onclick = () => {
+    playTrackList(LIBRARY, 0, "Hela biblioteket", "music");
+  };
 
   side.querySelectorAll("[data-side-g]").forEach(b => {
     b.onclick = () => {
@@ -228,6 +246,11 @@ export function renderSidebar() {
 export function renderListPane() {
   const pane = document.getElementById("listPane");
   if (!pane) return;
+
+  const tabTracks = document.getElementById("tabTracks");
+  if (tabTracks) {
+    tabTracks.innerHTML = `Spellista <span class="mono">${state.activeList.length}</span>`;
+  }
 
   if (state.listTab === "queue") {
     if (!state.queue.length) {
@@ -258,9 +281,19 @@ export function renderListPane() {
     return;
   }
 
-  pane.innerHTML = state.activeList
+  const q = (state.listFilter || "").toLowerCase();
+  const indexed = state.activeList
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => !q || `${t.title || ""} ${t.artist || ""} ${t.channel || ""} ${t.genre || ""}`.toLowerCase().includes(q));
+
+  if (!indexed.length) {
+    pane.innerHTML = `<div style="padding:18px 10px;font-size:12.5px;color:var(--muted);">Inga låtar matchar "${esc(state.listFilter)}".</div>`;
+    return;
+  }
+
+  pane.innerHTML = indexed
     .map(
-      (t, i) => `
+      ({ t, i }) => `
       <div class="track-row ${i === state.activeIndex ? "active" : ""}" data-idx="${i}">
         <span class="track-idx">${i === state.activeIndex ? "▶" : i + 1}</span>
         <div style="min-width:0;">
@@ -291,34 +324,128 @@ export function renderListPane() {
   });
 }
 
+function guessGenreId(rawGenre) {
+  const g = (rawGenre || "").toLowerCase();
+  if (g.includes("balkan")) return "balkan";
+  if (g.includes("metal")) return "metal";
+  if (g.includes("grunge") || g.includes("rock")) return "rock";
+  if (g.includes("eurodance") || g.includes("club")) return "eurodance";
+  if (g.includes("svensk hip")) return "hiphop";
+  if (g.includes("hip hop") || g.includes("rap")) return "rap";
+  if (g.includes("electronic") || g.includes("synth")) return "electronic";
+  if (g.includes("svenska")) return "svenskt";
+  if (g.includes("chill") || g.includes("focus") || g.includes("blues")) return "chill";
+  if (g.includes("gaming") || g.includes("soundtrack")) return "gaming";
+  return "balkan";
+}
+
+// Instant, unlimited CSV import — imports all 55, 250, or 1000+ rows immediately without rate-limiting YouTube
 async function handleCsvImport(e) {
   const file = e.target.files[0];
   if (!file) return;
-  const text = await file.text();
-  const lines = text.split(/\r?\n/).filter(Boolean).slice(1, 26);
-  const tracks = [];
-  showToast(`Matchar ${lines.length} spår från Spotify CSV mot YouTube…`);
 
-  for (const line of lines) {
-    const cols = parseCsvLine(line);
-    const title = cols[1] || cols[0];
-    const artist = cols[3] || cols[2] || "";
-    if (!title) continue;
-    try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(`${artist} ${title}`.trim())}&limit=1`);
-      const data = await res.json();
-      if (data.items && data.items[0]) tracks.push(data.items[0]);
-    } catch (_) {}
+  const text = await file.text();
+  const rawLines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+  if (rawLines.length < 2) {
+    showToast("CSV-filen verkar tom.");
+    e.target.value = "";
+    return;
   }
 
-  if (tracks.length) {
-    const plName = file.name.replace(/\.csv$/i, "");
-    state.playlists.push({ name: plName, tracks });
+  const header = parseCsvLine(rawLines[0]).map(h => h.toLowerCase());
+  const idxTitle = header.findIndex(h => h.includes("track name") || h === "title" || h === "låt");
+  const idxArtist = header.findIndex(h => h.includes("artist"));
+  const idxAlbum = header.findIndex(h => h.includes("album"));
+  const idxGenre = header.findIndex(h => h.includes("genre") || h.includes("category") || h.includes("kategori"));
+  const idxUri = header.findIndex(h => h.includes("uri") || h.includes("url") || h.includes("youtube"));
+
+  const colTitle = idxTitle >= 0 ? idxTitle : 1;
+  const colArtist = idxArtist >= 0 ? idxArtist : 3;
+
+  const tracks = [];
+  const genreBuckets = new Map();
+
+  for (let i = 1; i < rawLines.length; i++) {
+    const cols = parseCsvLine(rawLines[i]);
+    const title = (cols[colTitle] || cols[0] || "").trim();
+    const artist = (cols[colArtist] || cols[2] || "").trim();
+    const album = idxAlbum >= 0 ? (cols[idxAlbum] || "").trim() : "";
+    const rawGenre = idxGenre >= 0 ? (cols[idxGenre] || "").trim() : "";
+    const directId = idxUri >= 0 ? extractYouTubeId(cols[idxUri]) : null;
+    if (!title) continue;
+
+    // Reuse known ID if already in built-in LIBRARY
+    const known = LIBRARY.find(
+      t => t.title.toLowerCase() === title.toLowerCase() && t.artist.toLowerCase() === artist.toLowerCase()
+    );
+
+    const track = {
+      id: directId || known?.id || "",
+      alts: known?.alts ? [...known.alts] : [],
+      title,
+      artist,
+      album,
+      genre: known?.genre || guessGenreId(rawGenre),
+      csvGenre: rawGenre
+    };
+    tracks.push(track);
+
+    if (rawGenre) {
+      if (!genreBuckets.has(rawGenre)) genreBuckets.set(rawGenre, []);
+      genreBuckets.get(rawGenre).push(track);
+    }
+  }
+
+  if (!tracks.length) {
+    showToast("Hittade inga låtar i CSV-filen.");
+    e.target.value = "";
+    return;
+  }
+
+  const baseName = file.name.replace(/\.csv$/i, "");
+  e.target.value = "";
+
+  // If the CSV contains multiple genres, let the user choose 1 combined playlist or split by genre!
+  if (genreBuckets.size > 1) {
+    openModal({
+      title: `Importera ${tracks.length} låtar från CSV`,
+      desc: `Hittade ${tracks.length} låtar fördelade på ${genreBuckets.size} genrer. Alla låtar laddas direkt utan väntetid och hämtas från YouTube när de spelas.`,
+      submitLabel: "Importera nu",
+      fields: [
+        {
+          name: "mode",
+          label: "Hur vill du spara dem?",
+          type: "select",
+          value: "both",
+          options: [
+            { value: "single", label: `1 hel spellista ("${baseName}" — ${tracks.length} låtar)` },
+            { value: "split", label: `Dela upp i ${genreBuckets.size} separata genre-spellistor` },
+            { value: "both", label: `Både 1 hel lista + ${genreBuckets.size} genre-listor` }
+          ]
+        },
+        { name: "name", label: "Namn på huvudlista", value: baseName }
+      ],
+      onSubmit: ({ mode, name }) => {
+        const listName = name || baseName;
+        if (mode === "single" || mode === "both") {
+          state.playlists.push({ name: listName, tracks });
+        }
+        if (mode === "split" || mode === "both") {
+          for (const [gName, gTracks] of genreBuckets.entries()) {
+            state.playlists.push({ name: gName, tracks: gTracks });
+          }
+        }
+        saveState();
+        emit("playlists:change");
+        showToast(`Importerade alla ${tracks.length} låtar direkt!`);
+        playTrackList(tracks, 0, listName, "music");
+      }
+    });
+  } else {
+    state.playlists.push({ name: baseName, tracks });
     saveState();
     emit("playlists:change");
-    showToast(`Importerade ${tracks.length} låtar till "${plName}"!`);
-  } else {
-    showToast("Kunde inte matcha låtar (kräver /api/search på Netlify).");
+    showToast(`Importerade alla ${tracks.length} låtar till "${baseName}"!`);
+    playTrackList(tracks, 0, baseName, "music");
   }
-  e.target.value = "";
 }

@@ -109,7 +109,13 @@ document.addEventListener("keydown", (e) => {
 const ACCENT_RGB_MAP = {
   balkan: "245, 158, 11",
   rock: "239, 68, 68",
+  metal: "220, 38, 38",
+  eurodance: "236, 72, 153",
   hiphop: "16, 185, 129",
+  rap: "20, 184, 166",
+  electronic: "6, 182, 212",
+  svenskt: "56, 189, 248",
+  chill: "234, 179, 8",
   gaming: "139, 92, 246",
   tv: "56, 189, 248",
   party: "244, 63, 94"

@@ -1,13 +1,14 @@
-// BombaOS v5.0 — Party Deck App (BombaWheel Physics Canvas + 3D Kortleken + Custom Decks)
+// BombaOS v5.1 — Party Deck (7 BombaWheel Presets + 8 Kortlekar + Built-in Card Timer + Team Points)
 
-import { state, saveState, esc, setAccent } from "../core/store.js";
+import { state, saveState, esc, setAccent, emit } from "../core/store.js";
 import { openWindow, toggleTvFullscreen } from "../core/windows.js";
 import { openModal, showToast } from "../core/modal.js";
-import { playTick, playFanfare } from "../core/sound.js";
+import { playTick, playFanfare, playBeep, playAirhorn, playCorrect } from "../core/sound.js";
 
 const WHEEL_COLORS = [
   "#f43f5e", "#f59e0b", "#8b5cf6", "#10b981",
-  "#38bdf8", "#ec4899", "#eab308", "#6366f1"
+  "#38bdf8", "#ec4899", "#eab308", "#6366f1",
+  "#14b8a6", "#ef4444"
 ];
 
 let activeTab = "wheel"; // 'wheel' | 'cards'
@@ -18,9 +19,11 @@ let wheelSpinning = false;
 let wheelResult = "Klicka på hjulet eller tryck SNURRA!";
 let lastSliceIndex = -1;
 
-let activeDeckIdx = 0;
+let activeDeckIdx = 0; // -1 = Random Mix from all decks
 let deckOrder = [];
 let deckCursor = 0;
+let cardTimerId = null;
+let cardTimerLeft = 0;
 
 export function initPartyDeck() {
   const tvBtn = document.getElementById("btnPartyTvMode");
@@ -38,10 +41,34 @@ export function openPartyDeck(tab = "wheel") {
   renderPartyDeck();
 }
 
+function stopCardTimer() {
+  clearInterval(cardTimerId);
+  cardTimerId = null;
+}
+
+function getAllCardsPool() {
+  const all = [];
+  for (const d of state.partyDecks) {
+    for (const c of d.cards) {
+      all.push({ text: c, deckName: d.name, color: d.color, timer: d.timer || 0 });
+    }
+  }
+  return all;
+}
+
 function reshuffleDeck() {
+  stopCardTimer();
+  if (activeDeckIdx === -1) {
+    const all = getAllCardsPool();
+    deckOrder = all.sort(() => Math.random() - 0.5);
+    deckCursor = 0;
+    return;
+  }
   const deck = state.partyDecks[activeDeckIdx] || state.partyDecks[0];
   if (!deck) return;
-  deckOrder = deck.cards.map((_, i) => i).sort(() => Math.random() - 0.5);
+  deckOrder = deck.cards
+    .map(c => ({ text: c, deckName: deck.name, color: deck.color, timer: deck.timer || 0 }))
+    .sort(() => Math.random() - 0.5);
   deckCursor = 0;
 }
 
@@ -49,16 +76,19 @@ function renderPartyDeck() {
   const root = document.getElementById("partyWindowBody");
   if (!root) return;
 
+  const totalCards = state.partyDecks.reduce((s, d) => s + d.cards.length, 0);
+
   root.innerHTML = `
     <div class="app-tabs">
-      <button class="app-tab ${activeTab === "wheel" ? "active" : ""}" data-ptab="wheel">🎡 BombaWheel (Lyckohjul)</button>
-      <button class="app-tab ${activeTab === "cards" ? "active" : ""}" data-ptab="cards">🃏 Kortleken (Festkort)</button>
+      <button class="app-tab ${activeTab === "wheel" ? "active" : ""}" data-ptab="wheel">🎡 BombaWheel (${state.wheelPresets.length} hjul)</button>
+      <button class="app-tab ${activeTab === "cards" ? "active" : ""}" data-ptab="cards">🃏 Kortleken (${state.partyDecks.length} lekar • ${totalCards} kort)</button>
     </div>
     <div id="partyTabContent"></div>
   `;
 
   root.querySelectorAll("[data-ptab]").forEach(btn => {
     btn.onclick = () => {
+      stopCardTimer();
       activeTab = btn.dataset.ptab;
       renderPartyDeck();
     };
@@ -88,7 +118,7 @@ function renderWheelView() {
       </div>
 
       <div class="wheel-sidebar">
-        <div class="section-kicker">Välj hjul-tema</div>
+        <div class="section-kicker">Välj hjul-tema (${state.wheelPresets.length})</div>
         <div class="preset-chips">
           ${state.wheelPresets
             .map(
@@ -158,11 +188,11 @@ function renderWheelView() {
   document.getElementById("btnNewWheelPreset").onclick = () => {
     openModal({
       title: "Skapa eget lyckohjul",
-      desc: "Perfekt för egna namn, lag, drinker eller galna utmaningar.",
+      desc: "Perfekt för egna namn, lag, eller galna utmaningar.",
       submitLabel: "Skapa hjul",
       fields: [
         { name: "name", label: "Namn", placeholder: "t.ex. Kvällens Deltagare" },
-        { name: "lines", label: "Fält (en per rad)", type: "textarea", rows: 6, placeholder: "Anton\nMichael\nMatilda\nRobin" }
+        { name: "lines", label: "Fält (en per rad)", type: "textarea", rows: 6, placeholder: "Deltagare 1\nDeltagare 2\nDeltagare 3\nDeltagare 4" }
       ],
       onSubmit: ({ name, lines }) => {
         const items = lines.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -203,7 +233,6 @@ function drawWheel() {
     ctx.arc(cx, cy, r, start, end);
     ctx.closePath();
 
-    // Rich dark tinted segments with bright outer rim
     const baseCol = WHEEL_COLORS[i % WHEEL_COLORS.length];
     ctx.fillStyle = i % 2 === 0 ? "#131622" : "#0c0e16";
     ctx.fill();
@@ -211,26 +240,23 @@ function drawWheel() {
     ctx.strokeStyle = "rgba(255,255,255,0.09)";
     ctx.stroke();
 
-    // Colored outer accent band
     ctx.beginPath();
     ctx.arc(cx, cy, r - 6, start + 0.015, end - 0.015);
     ctx.lineWidth = 12;
     ctx.strokeStyle = baseCol;
     ctx.stroke();
 
-    // Label
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(start + arc / 2);
     ctx.textAlign = "right";
     ctx.fillStyle = "#f4f5f9";
-    ctx.font = `700 ${n > 10 ? 20 : 25}px "Space Grotesk", sans-serif`;
+    ctx.font = `700 ${n > 9 ? 20 : 24}px "Space Grotesk", sans-serif`;
     const label = items[i].length > 22 ? items[i].slice(0, 20) + "…" : items[i];
-    ctx.fillText(label, r - 32, 9);
+    ctx.fillText(label, r - 32, 8);
     ctx.restore();
   }
 
-  // Center brushed titanium hub
   ctx.beginPath();
   ctx.arc(cx, cy, 52, 0, Math.PI * 2);
   ctx.fillStyle = "#090b10";
@@ -250,7 +276,6 @@ function getWinningIndex() {
   const preset = state.wheelPresets[activePresetIdx] || state.wheelPresets[0];
   const n = preset.items.length;
   const arc = (Math.PI * 2) / n;
-  // Pointer sits at top (-PI/2)
   const norm = ((-Math.PI / 2 - wheelAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
   return Math.floor(norm / arc) % n;
 }
@@ -292,13 +317,19 @@ function spinWheel() {
 /* ================= KORTLEKEN ================= */
 function renderCardsView() {
   const box = document.getElementById("partyTabContent");
-  const deck = state.partyDecks[activeDeckIdx] || state.partyDecks[0];
   if (!deckOrder.length || deckCursor >= deckOrder.length) reshuffleDeck();
-  const cardText = deck.cards[deckOrder[deckCursor]] || "Lägg till kort i denna lek!";
+
+  const cardObj = deckOrder[deckCursor] || { text: "Lägg till kort i denna lek!", deckName: "Kortlek", color: "#f43f5e", timer: 0 };
+  const totalAll = state.partyDecks.reduce((s, d) => s + d.cards.length, 0);
+  const currentDeck = activeDeckIdx >= 0 ? state.partyDecks[activeDeckIdx] : null;
+  const defaultSec = cardObj.timer || 15;
 
   box.innerHTML = `
     <div class="deck-selector-row">
       <div class="preset-chips">
+        <button class="pill-btn" data-pdeck="-1" style="${
+          activeDeckIdx === -1 ? "border-color:#f43f5e;background:rgba(244,63,94,0.22);color:#fff;" : ""
+        }">⚡ Kaosmix <span class="mono muted-xs">${totalAll}</span></button>
         ${state.partyDecks
           .map(
             (d, i) => `
@@ -309,23 +340,42 @@ function renderCardsView() {
           .join("")}
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="pill-btn" id="btnAddCard">+ Lägg till kort</button>
+        ${currentDeck ? `<button class="pill-btn" id="btnAddCard">+ Lägg till kort</button>` : ""}
         <button class="pill-btn" id="btnNewDeck">+ Ny kortlek</button>
       </div>
     </div>
 
     <div class="card-arena">
       <div class="party-card-3d flip-pop" id="partyCardEl">
-        <div class="party-card-inner" style="border-color:${deck.color}66;">
-          <div class="party-card-cat" style="color:${deck.color};">
-            <span>${esc(deck.name)}</span>
-            <span class="mono">KORT ${deckCursor + 1} / ${deck.cards.length}</span>
+        <div class="party-card-inner" style="border-color:${cardObj.color}66;">
+          <div class="party-card-cat" style="color:${cardObj.color};">
+            <span>${esc(cardObj.deckName)}</span>
+            <span class="mono">KORT ${deckCursor + 1} / ${deckOrder.length}</span>
           </div>
-          <div class="party-card-text">${esc(cardText)}</div>
+          <div class="party-card-text">${esc(cardObj.text)}</div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);">
             <span>Klicka på kortet för nästa</span>
             <span class="mono">BOMBA PARTY DECK</span>
           </div>
+        </div>
+      </div>
+
+      <!-- BUILT-IN CARD TIMER + TEAM QUICK POINTS -->
+      <div class="party-card-toolbar">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button class="pill-btn" id="btnCardTimerStart">⏱ Starta ${defaultSec}s timer</button>
+          <button class="icon-btn sm" data-ct="5">5s</button>
+          <button class="icon-btn sm" data-ct="15">15s</button>
+          <button class="icon-btn sm" data-ct="30">30s</button>
+          <span class="mono" id="cardTimerBadge" style="font-size:16px;font-weight:700;color:var(--theme-accent-text);min-width:44px;text-align:center;">
+            ${cardTimerLeft > 0 ? cardTimerLeft + "s" : "—"}
+          </span>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${state.teams
+            .map((t, i) => `<button class="pill-btn sm" data-party-pt="${i}">+1p ${esc(t.name)} (${t.score})</button>`)
+            .join("")}
         </div>
       </div>
 
@@ -337,12 +387,50 @@ function renderCardsView() {
     </div>
   `;
 
+  const startCardTimer = (sec) => {
+    stopCardTimer();
+    cardTimerLeft = sec;
+    const badge = document.getElementById("cardTimerBadge");
+    if (badge) badge.textContent = `${cardTimerLeft}s`;
+    playBeep(true);
+    cardTimerId = setInterval(() => {
+      cardTimerLeft -= 1;
+      const b = document.getElementById("cardTimerBadge");
+      if (b) b.textContent = cardTimerLeft > 0 ? `${cardTimerLeft}s` : "TID!";
+      if (cardTimerLeft <= 3 && cardTimerLeft > 0) playBeep(false);
+      if (cardTimerLeft <= 0) {
+        stopCardTimer();
+        playAirhorn();
+      }
+    }, 1000);
+  };
+
+  document.getElementById("btnCardTimerStart").onclick = () => startCardTimer(defaultSec);
+  box.querySelectorAll("[data-ct]").forEach(b => {
+    b.onclick = () => startCardTimer(Number(b.dataset.ct));
+  });
+
+  box.querySelectorAll("[data-party-pt]").forEach(btn => {
+    btn.onclick = () => {
+      const idx = Number(btn.dataset.partyPt);
+      if (state.teams[idx]) {
+        state.teams[idx].score += 1;
+        saveState();
+        playCorrect();
+        emit("teams:change");
+        renderCardsView();
+      }
+    };
+  });
+
   const nextCard = () => {
+    stopCardTimer();
+    cardTimerLeft = 0;
     playTick(680);
     deckCursor += 1;
     if (deckCursor >= deckOrder.length) {
       reshuffleDeck();
-      showToast(`Blandade om "${deck.name}"!`);
+      showToast("Blandade om kortleken!");
     }
     renderCardsView();
   };
@@ -350,11 +438,14 @@ function renderCardsView() {
   document.getElementById("partyCardEl").onclick = nextCard;
   document.getElementById("btnNextCard").onclick = nextCard;
   document.getElementById("btnPrevCard").onclick = () => {
+    stopCardTimer();
+    cardTimerLeft = 0;
     deckCursor = (deckCursor - 1 + deckOrder.length) % deckOrder.length;
     renderCardsView();
   };
   document.getElementById("btnShuffleDeck").onclick = () => {
     reshuffleDeck();
+    cardTimerLeft = 0;
     renderCardsView();
     showToast("Kortleken omblandad!");
   };
@@ -362,28 +453,37 @@ function renderCardsView() {
   box.querySelectorAll("[data-pdeck]").forEach(btn => {
     btn.onclick = () => {
       activeDeckIdx = Number(btn.dataset.pdeck);
+      cardTimerLeft = 0;
       reshuffleDeck();
       renderCardsView();
     };
   });
 
-  document.getElementById("btnAddCard").onclick = () => {
-    openModal({
-      title: `Nytt kort till "${deck.name}"`,
-      desc: "Lägg till ett internt skämt, en fråga eller en utmaning.",
-      submitLabel: "Spara kort",
-      fields: [{ name: "text", label: "Korttext", type: "textarea", rows: 3, placeholder: "Skriv ditt eget kort här…" }],
-      onSubmit: ({ text }) => {
-        if (!text) return;
-        deck.cards.push(text);
-        saveState();
-        deckOrder.splice(deckCursor + 1, 0, deck.cards.length - 1);
-        deckCursor += 1;
-        renderCardsView();
-        showToast("Nytt kort tillagt!");
-      }
-    });
-  };
+  const addBtn = document.getElementById("btnAddCard");
+  if (addBtn && currentDeck) {
+    addBtn.onclick = () => {
+      openModal({
+        title: `Nytt kort till "${currentDeck.name}"`,
+        desc: "Lägg till ett internt skämt, en fråga eller en utmaning.",
+        submitLabel: "Spara kort",
+        fields: [{ name: "text", label: "Korttext", type: "textarea", rows: 3, placeholder: "Skriv ditt eget kort här…" }],
+        onSubmit: ({ text }) => {
+          if (!text) return;
+          currentDeck.cards.push(text);
+          saveState();
+          deckOrder.splice(deckCursor + 1, 0, {
+            text,
+            deckName: currentDeck.name,
+            color: currentDeck.color,
+            timer: currentDeck.timer || 0
+          });
+          deckCursor += 1;
+          renderCardsView();
+          showToast("Nytt kort tillagt!");
+        }
+      });
+    };
+  }
 
   document.getElementById("btnNewDeck").onclick = () => {
     openModal({
@@ -400,7 +500,7 @@ function renderCardsView() {
           showToast("Ange ett namn och minst 1 kort.");
           return;
         }
-        state.partyDecks.push({ id: "deck_" + Date.now(), name, color: "#f43f5e", cards });
+        state.partyDecks.push({ id: "deck_" + Date.now(), name, color: "#f43f5e", timer: 0, cards });
         activeDeckIdx = state.partyDecks.length - 1;
         saveState();
         reshuffleDeck();

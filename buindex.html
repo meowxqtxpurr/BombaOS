@@ -1,0 +1,2799 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>BombaOS v4.0 — Musik &amp; Svensk TV</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS — ULTRA-CLEAN MIDNIGHT BRUTALISM / MODERN OS
+       ========================================================================== */
+    :root {
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --bg: #090b10;
+      --surface: rgba(14, 17, 24, 0.92);
+      --surface-solid: #0f131b;
+      --surface-2: rgba(255, 255, 255, 0.035);
+      --surface-hover: rgba(255, 255, 255, 0.07);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+
+      --text: #f1f5f9;
+      --text-2: #94a3b8;
+      --text-3: #64748b;
+
+      --accent: #f59e0b;
+      --accent-rgb: 245, 158, 11;
+      --accent-soft: rgba(var(--accent-rgb), 0.14);
+      --accent-border: rgba(var(--accent-rgb), 0.42);
+
+      --success: #10b981;
+      --danger: #ef4444;
+      --tv-accent: #38bdf8;
+
+      --topbar-h: 48px;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    input, textarea, select { user-select: text; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    body.is-dragging iframe { pointer-events: none !important; }
+
+    /* Subtil 60fps bakgrundscanvas */
+    #ambient-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* ==========================================================================
+       2. TOP BAR (48PX FIXED, GLASSMORPHIC)
+       ========================================================================== */
+    #topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--topbar-h);
+      z-index: 1000;
+      display: grid;
+      grid-template-columns: 1fr minmax(260px, 500px) 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 0 14px;
+      background: rgba(9, 11, 16, 0.84);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .top-right { justify-content: flex-end; }
+
+    .brand-btn {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+      white-space: nowrap;
+    }
+    .brand-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .brand-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    /* 2-mode pill switcher: Musik | TV */
+    .mode-switch {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+    }
+    .mode-pill {
+      height: 24px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-2);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .mode-pill:hover { color: var(--text); }
+    .mode-pill.active {
+      background: var(--accent-soft);
+      color: #fff;
+      box-shadow: inset 0 0 0 1px var(--accent-border);
+    }
+
+    /* Permanent live search bar */
+    .search-wrap {
+      position: relative;
+      width: 100%;
+    }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--border);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .search-box:focus-within {
+      border-color: var(--accent-border);
+      background: rgba(15, 19, 27, 0.96);
+    }
+    .search-icon { color: var(--text-3); font-size: 13px; flex-shrink: 0; }
+    #global-search {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+    }
+    #global-search::placeholder { color: var(--text-3); }
+    .kbd-hint {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-3);
+      padding: 2px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      flex-shrink: 0;
+    }
+
+    /* Search Dropdown */
+    #search-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      max-height: 460px;
+      overflow-y: auto;
+      background: var(--surface-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+      display: none;
+      flex-direction: column;
+      z-index: 2000;
+    }
+    #search-dropdown.open { display: flex; }
+
+    .sd-section-title {
+      padding: 9px 12px 5px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-3);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sd-item {
+      display: grid;
+      grid-template-columns: 44px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.04);
+      transition: background 0.12s;
+    }
+    .sd-item:hover { background: var(--surface-hover); }
+    .sd-thumb {
+      width: 44px;
+      height: 30px;
+      border-radius: 4px;
+      object-fit: cover;
+      background: #05070a;
+      border: 1px solid var(--border);
+    }
+    .sd-info { min-width: 0; }
+    .sd-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sd-sub {
+      font-size: 11px;
+      color: var(--text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+    .sd-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .sd-hint {
+      padding: 10px 12px;
+      font-size: 11.5px;
+      color: var(--text-2);
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      line-height: 1.45;
+    }
+
+    /* Mini-player pill in topbar */
+    .mini-pill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 6px 0 9px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      max-width: 280px;
+    }
+    .mini-pill.visible { display: inline-flex; }
+    .mini-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-3);
+      flex-shrink: 0;
+    }
+    body.is-playing .mini-dot {
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+      animation: pulse 1.4s infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .mini-title {
+      background: none;
+      border: none;
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 500;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+      text-align: left;
+    }
+    .mini-title:hover { color: var(--accent); }
+
+    .icon-btn {
+      height: 26px;
+      min-width: 26px;
+      padding: 0 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+      white-space: nowrap;
+    }
+    .icon-btn:hover { background: var(--surface-hover); color: var(--text); border-color: var(--border-strong); }
+    .icon-btn.primary { background: var(--accent-soft); border-color: var(--accent-border); color: #fff; }
+    .icon-btn.active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+    .icon-btn.sm { height: 22px; min-width: 22px; padding: 0 6px; font-size: 10.5px; }
+
+    .clock {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-2);
+      padding-left: 4px;
+      white-space: nowrap;
+    }
+
+    /* ==========================================================================
+       3. CLEAN DESKTOP VIEW
+       ========================================================================== */
+    #desktop {
+      position: fixed;
+      top: var(--topbar-h);
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      overflow-y: auto;
+      padding: 36px 24px 48px;
+      transition: opacity 0.2s ease;
+    }
+    #desktop.dimmed { opacity: 0.18; pointer-events: none; }
+
+    .desktop-container {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .section-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-2);
+    }
+    .section-actions { display: flex; align-items: center; gap: 6px; }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .launch-card {
+      position: relative;
+      padding: 16px;
+      border-radius: var(--radius-md);
+      background: rgba(15, 19, 27, 0.78);
+      border: 1px solid var(--border);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+      overflow: hidden;
+    }
+    .launch-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--card-accent, var(--accent));
+      opacity: 0.75;
+    }
+    .launch-card:hover {
+      transform: translateY(-2px);
+      background: rgba(20, 25, 36, 0.92);
+      border-color: var(--border-strong);
+    }
+    .launch-card:active { transform: scale(0.985); }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--card-accent, var(--accent));
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .card-sub {
+      font-size: 11.5px;
+      color: var(--text-2);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* User Playlists Row */
+    .playlist-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .pl-chip {
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(15, 19, 27, 0.78);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .pl-chip:hover { border-color: var(--border-strong); background: rgba(22, 28, 40, 0.92); }
+    .pl-chip-count {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+    }
+    .empty-playlists {
+      font-size: 12px;
+      color: var(--text-3);
+      padding: 12px 14px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    /* ==========================================================================
+       4. UNIFIED MEDIADECK WINDOW
+       ========================================================================== */
+    #mediadeck {
+      position: fixed;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 32px 84px rgba(0, 0, 0, 0.78);
+      overflow: hidden;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #mediadeck.hidden-win {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: scale(0.97) translateY(10px);
+    }
+    #mediadeck.maximized {
+      top: var(--topbar-h) !important;
+      left: 0 !important;
+      width: 100% !important;
+      height: calc(100% - var(--topbar-h)) !important;
+      border-radius: 0;
+      border-left: none;
+      border-right: none;
+      border-bottom: none;
+    }
+
+    .win-bar {
+      height: 38px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid var(--border);
+      cursor: grab;
+      touch-action: none;
+    }
+    .win-bar:active { cursor: grabbing; }
+    .win-bar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .win-controls { display: flex; align-items: center; gap: 6px; }
+    .win-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      opacity: 0.85;
+      transition: opacity 0.12s, transform 0.12s;
+    }
+    .win-dot:hover { opacity: 1; transform: scale(1.1); }
+    .win-dot.close { background: #ef4444; }
+    .win-dot.min { background: #f59e0b; }
+    .win-dot.max { background: #10b981; }
+
+    .win-title {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Subtle live equalizer bars in titlebar */
+    .title-eq {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    body.is-playing .title-eq { opacity: 1; }
+    .title-eq span {
+      width: 2px;
+      background: var(--accent);
+      border-radius: 1px;
+      animation: eqBounce 0.8s ease-in-out infinite alternate;
+    }
+    .title-eq span:nth-child(2) { animation-delay: 0.2s; }
+    .title-eq span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes eqBounce {
+      from { height: 3px; }
+      to { height: 12px; }
+    }
+
+    /* 3-column layout inside MediaDeck */
+    .md-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr) 300px;
+    }
+    #mediadeck.theater .md-grid {
+      grid-template-columns: 0 minmax(0, 1fr) 0;
+    }
+    #mediadeck.theater .md-sidebar,
+    #mediadeck.theater .md-right {
+      display: none;
+    }
+
+    /* Left Sidebar */
+    .md-sidebar {
+      border-right: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.2);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 10px;
+      gap: 14px;
+    }
+    .side-group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px 5px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-3);
+    }
+    .side-list { display: flex; flex-direction: column; gap: 2px; }
+    .side-item {
+      width: 100%;
+      padding: 7px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-2);
+      font-size: 12.5px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      transition: background 0.12s, color 0.12s;
+    }
+    .side-item:hover { background: var(--surface-hover); color: var(--text); }
+    .side-item.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #fff;
+      font-weight: 500;
+    }
+    .side-item-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .side-item-meta {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-3);
+      flex-shrink: 0;
+    }
+    .side-hover-acts { display: none; gap: 2px; }
+    .side-item:hover .side-hover-acts { display: inline-flex; }
+    .side-item:hover .side-count-only { display: none; }
+    .side-mini-btn {
+      background: none;
+      border: none;
+      color: var(--text-2);
+      cursor: pointer;
+      font-size: 11px;
+      padding: 0 3px;
+    }
+    .side-mini-btn:hover { color: #fff; }
+    .side-mini-btn.del:hover { color: var(--danger); }
+
+    .side-footer {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    /* Center Stage */
+    .md-center {
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+      min-width: 0;
+      overflow-y: auto;
+    }
+    .video-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    #yt-mount, .video-frame iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    /* Progress bar */
+    .progress-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.35s linear;
+    }
+
+    .np-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .np-title { font-size: 16px; font-weight: 600; color: var(--text); line-height: 1.3; }
+    .np-artist { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
+    .np-time {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-2);
+      white-space: nowrap;
+      padding-top: 2px;
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .spacer { flex: 1; }
+
+    /* Right Panel: Track / Episode List */
+    .md-right {
+      border-left: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.18);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .right-head {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .right-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .right-count { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); margin-top: 1px; }
+
+    .track-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .track-row {
+      display: grid;
+      grid-template-columns: 48px 1fr auto;
+      align-items: center;
+      gap: 9px;
+      padding: 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .track-row:hover { background: var(--surface-hover); }
+    .track-row.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+    .track-thumb {
+      width: 48px;
+      height: 32px;
+      border-radius: 4px;
+      object-fit: cover;
+      background: #05070a;
+      border: 1px solid var(--border);
+    }
+    .track-meta { min-width: 0; }
+    .track-name {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-artist {
+      font-size: 11px;
+      color: var(--text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+    .track-acts {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      opacity: 0;
+      transition: opacity 0.12s;
+    }
+    .track-row:hover .track-acts,
+    .track-row.active .track-acts { opacity: 1; }
+
+    /* ==========================================================================
+       5. MODALS & TOASTS
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 3000;
+      background: rgba(5, 7, 11, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .modal-head {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+    .modal-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 75vh;
+      overflow-y: auto;
+    }
+    .modal-foot {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-2);
+      text-transform: uppercase;
+    }
+    .input, .textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .input:focus, .textarea:focus { border-color: var(--accent-border); }
+    .textarea { min-height: 88px; resize: vertical; font-family: var(--font-mono); font-size: 11.5px; }
+
+    .dropzone {
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 20px 14px;
+      text-align: center;
+      color: var(--text-2);
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.02);
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+    }
+
+    .import-progress {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .import-progress.active { display: flex; }
+    .import-status {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-2);
+    }
+
+    #toast-wrap {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      z-index: 4000;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--surface-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: 99px;
+      padding: 7px 14px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Spinner */
+    .spin { display: inline-block; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ==========================================================================
+       6. RESPONSIVITET
+       ========================================================================== */
+    @media (max-width: 1024px) {
+      .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .md-grid { grid-template-columns: 190px minmax(0, 1fr) 260px; }
+    }
+    @media (max-width: 820px) {
+      #topbar { grid-template-columns: auto 1fr auto; gap: 6px; padding: 0 8px; }
+      .kbd-hint, .clock, #btn-fx { display: none; }
+      .md-grid { grid-template-columns: 1fr; overflow-y: auto; }
+      .md-sidebar, .md-right { border: none; border-top: 1px solid var(--border); max-height: 240px; }
+      .card-grid { grid-template-columns: 1fr; }
+      .track-acts { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+
+  <!-- TOP BAR (48px) -->
+  <header id="topbar">
+    <div class="top-left">
+      <button type="button" class="brand-btn" id="btn-home" title="Visa skrivbord / Minimera MediaDeck">
+        <span class="brand-dot"></span>
+        <span>BombaOS</span>
+      </button>
+      <div class="mode-switch" role="tablist" aria-label="Läge">
+        <button type="button" class="mode-pill active" id="top-mode-musik">Musik</button>
+        <button type="button" class="mode-pill" id="top-mode-tv">TV</button>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <div class="search-box">
+        <span class="search-icon">⌕</span>
+        <input type="text" id="global-search" placeholder="Sök låt, artist eller program..." autocomplete="off" />
+        <span class="kbd-hint">Ctrl+K</span>
+      </div>
+      <div id="search-dropdown" role="listbox"></div>
+    </div>
+
+    <div class="top-right">
+      <div class="mini-pill" id="mini-pill">
+        <span class="mini-dot"></span>
+        <button type="button" class="mini-title" id="mini-title" title="Återställ MediaDeck">Ingen aktiv låt</button>
+        <button type="button" class="icon-btn sm" id="mini-play" title="Spela / Pausa">▶</button>
+        <button type="button" class="icon-btn sm" id="mini-next" title="Nästa">⏭</button>
+      </div>
+      <button type="button" class="icon-btn" id="btn-fx" title="Växla bakgrundseffekt">FX: PÅ</button>
+      <span class="clock tabular" id="clock">--:--</span>
+    </div>
+  </header>
+
+  <!-- CLEAN DESKTOP VIEW -->
+  <main id="desktop">
+    <div class="desktop-container">
+      <!-- Section 1: MUSIK -->
+      <section>
+        <div class="section-head">
+          <span class="section-label">Musik</span>
+          <div class="section-actions">
+            <button type="button" class="icon-btn" id="btn-desktop-shuffle">⚡ Slumpa allt</button>
+          </div>
+        </div>
+        <div class="card-grid" id="desktop-genres"></div>
+      </section>
+
+      <!-- Section 2: SVENSK TV -->
+      <section>
+        <div class="section-head">
+          <span class="section-label">Svensk TV</span>
+          <div class="section-actions">
+            <button type="button" class="icon-btn" id="btn-desktop-add-ch">＋ Egen kanal</button>
+          </div>
+        </div>
+        <div class="card-grid" id="desktop-tv"></div>
+      </section>
+
+      <!-- Section 3: MINA SPELLISTOR -->
+      <section>
+        <div class="section-head">
+          <span class="section-label">Mina spellistor</span>
+          <div class="section-actions">
+            <button type="button" class="icon-btn" id="btn-desktop-new-pl">＋ Ny spellista</button>
+            <button type="button" class="icon-btn" id="btn-desktop-csv">Importera Spotify CSV</button>
+          </div>
+        </div>
+        <div class="playlist-row" id="desktop-playlists"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- UNIFIED MEDIADECK WINDOW -->
+  <section id="mediadeck" class="hidden-win" aria-label="MediaDeck">
+    <div class="win-bar" id="win-drag-handle">
+      <div class="win-bar-left">
+        <div class="win-controls">
+          <button type="button" class="win-dot close" id="win-close" title="Minimera till toppbar"></button>
+          <button type="button" class="win-dot min" id="win-min" title="Minimera (M) — ljudet fortsätter"></button>
+          <button type="button" class="win-dot max" id="win-max" title="Maximera / Återställ"></button>
+        </div>
+        <span class="win-title" id="win-title">MediaDeck</span>
+        <div class="title-eq" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+      <div class="section-actions">
+        <button type="button" class="icon-btn sm" id="btn-theater" title="Bioläge (dölj sidopaneler)">⛶ Bioläge</button>
+      </div>
+    </div>
+
+    <div class="md-grid">
+      <!-- 1. LEFT SIDEBAR -->
+      <aside class="md-sidebar">
+        <div class="mode-switch" style="width:100%;">
+          <button type="button" class="mode-pill active" id="side-mode-musik" style="flex:1;">Musik</button>
+          <button type="button" class="mode-pill" id="side-mode-tv" style="flex:1;">TV</button>
+        </div>
+
+        <div id="sidebar-content" style="display:flex;flex-direction:column;gap:14px;flex:1;"></div>
+
+        <div class="side-footer" id="sidebar-footer">
+          <button type="button" class="icon-btn" id="side-btn-csv" style="width:100%;justify-content:flex-start;">Importera Spotify CSV</button>
+          <button type="button" class="icon-btn" id="side-btn-backup" style="width:100%;justify-content:flex-start;">Backup (.json)</button>
+        </div>
+      </aside>
+
+      <!-- 2. CENTER STAGE -->
+      <div class="md-center">
+        <div class="video-frame">
+          <div id="yt-mount"></div>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+          <div class="np-header">
+            <div style="min-width:0;">
+              <div class="np-title" id="np-title">Välj musik eller en TV-kanal</div>
+              <div class="np-artist" id="np-artist">BombaOS v4.0</div>
+            </div>
+            <div class="np-time tabular" id="np-time">00:00 / 00:00</div>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <button type="button" class="icon-btn" id="btn-prev" title="Föregående (←)">⏮</button>
+          <button type="button" class="icon-btn primary" id="btn-play" title="Spela / Pausa (Space)">▶ Spela</button>
+          <button type="button" class="icon-btn" id="btn-next" title="Nästa (→)">⏭</button>
+          <button type="button" class="icon-btn" id="btn-shuffle" title="Slumpa">🔀 Shuffle</button>
+          <button type="button" class="icon-btn active" id="btn-autonext" title="Spela nästa automatiskt">Auto-next</button>
+          <div class="spacer"></div>
+          <button type="button" class="icon-btn" id="btn-source" title="Byt reservkälla eller domän">Byt källa</button>
+          <button type="button" class="icon-btn" id="btn-save-current" title="Spara i spellista">＋ Spara i lista</button>
+        </div>
+      </div>
+
+      <!-- 3. RIGHT PANEL -->
+      <aside class="md-right">
+        <div class="right-head">
+          <div style="min-width:0;">
+            <div class="right-title" id="right-title">Spellista</div>
+            <div class="right-count tabular" id="right-count">0 objekt</div>
+          </div>
+          <button type="button" class="icon-btn sm" id="right-action-btn">Slumpa</button>
+        </div>
+        <div class="track-list" id="right-list"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- MODAL 1: Skapa / Döp om spellista -->
+  <div class="modal-backdrop" id="modal-pl">
+    <div class="modal">
+      <div class="modal-head">
+        <span id="modal-pl-title">Ny spellista</span>
+        <button type="button" class="icon-btn sm" data-close-modal="modal-pl">✕</button>
+      </div>
+      <form id="form-pl">
+        <div class="modal-body">
+          <div class="field">
+            <label for="input-pl-name">Namn på spellista</label>
+            <input type="text" class="input" id="input-pl-name" placeholder="t.ex. Fredagspepp" required />
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="icon-btn" data-close-modal="modal-pl">Avbryt</button>
+          <button type="submit" class="icon-btn primary">Spara</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Lägg till i spellista -->
+  <div class="modal-backdrop" id="modal-pick-pl">
+    <div class="modal">
+      <div class="modal-head">
+        <span>Lägg till i spellista</span>
+        <button type="button" class="icon-btn sm" data-close-modal="modal-pick-pl">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:12px;color:var(--text-2);" id="pick-pl-track-label"></div>
+        <div id="pick-pl-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+        <form id="form-inline-pl" style="display:flex;gap:6px;margin-top:4px;">
+          <input type="text" class="input" id="input-inline-pl" placeholder="Skapa ny spellista..." required />
+          <button type="submit" class="icon-btn primary">＋ Skapa</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Importera Spotify CSV -->
+  <div class="modal-backdrop" id="modal-csv">
+    <div class="modal">
+      <div class="modal-head">
+        <span>Importera Spotify CSV</span>
+        <button type="button" class="icon-btn sm" data-close-modal="modal-csv">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="dropzone" id="csv-dropzone">
+          Släpp en Exportify <b>.csv</b>-fil här eller klicka för att välja fil
+          <input type="file" id="csv-file-input" accept=".csv,text/csv" style="display:none;" />
+        </div>
+        <div class="field">
+          <label for="csv-pl-name">Namn på spellista</label>
+          <input type="text" class="input" id="csv-pl-name" placeholder="t.ex. Min Spotify-lista" />
+        </div>
+        <div class="field">
+          <label for="csv-text">Eller klistra in låtar (en per rad: Artist - Låttitel eller YouTube-länk)</label>
+          <textarea class="textarea" id="csv-text" placeholder="Alice In Chains - Would?&#10;Sandu Ciorba - Dalibomba&#10;https://youtu.be/..." ></textarea>
+        </div>
+        <div class="import-progress" id="csv-progress">
+          <div class="import-status tabular" id="csv-status">Matchar 0 / 0...</div>
+          <div class="progress-track"><div class="progress-fill" id="csv-bar"></div></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="icon-btn" data-close-modal="modal-csv">Stäng</button>
+        <button type="button" class="icon-btn primary" id="btn-start-csv">Starta import</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Lägg till egen TV-kanal -->
+  <div class="modal-backdrop" id="modal-tv-ch">
+    <div class="modal">
+      <div class="modal-head">
+        <span>Lägg till egen TV-kanal</span>
+        <button type="button" class="icon-btn sm" data-close-modal="modal-tv-ch">✕</button>
+      </div>
+      <form id="form-tv-ch">
+        <div class="modal-body">
+          <div class="field">
+            <label for="tv-ch-name">Visningsnamn *</label>
+            <input type="text" class="input" id="tv-ch-name" placeholder="t.ex. P3 Dokumentär eller Uppdrag Granskning" required />
+          </div>
+          <div class="field">
+            <label for="tv-ch-query">YouTube-kanal, @handle eller sökämne *</label>
+            <input type="text" class="input" id="tv-ch-query" placeholder="t.ex. @SVT eller TV4 Nyheterna" required />
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="icon-btn" data-close-modal="modal-tv-ch">Avbryt</button>
+          <button type="submit" class="icon-btn primary">Lägg till &amp; Spela</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Backup / JSON -->
+  <div class="modal-backdrop" id="modal-backup">
+    <div class="modal">
+      <div class="modal-head">
+        <span>Backup (.json)</span>
+        <button type="button" class="icon-btn sm" data-close-modal="modal-backup">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12px;color:var(--text-2);line-height:1.5;">
+          Exportera alla dina egna spellistor och fästa TV-kanaler till en <code>.json</code>-fil, eller importera en tidigare sparad backup.
+        </p>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="icon-btn primary" id="btn-export-json">Exportera .json</button>
+          <button type="button" class="icon-btn" id="btn-import-json">Importera .json</button>
+          <input type="file" id="json-file-input" accept=".json,application/json" style="display:none;" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-wrap" aria-live="polite"></div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      /* ======================================================================
+         1. CURATED DATA — GENRER (28 SPÅR) & SVENSKA TV-KANALER (4 KANALER)
+         ====================================================================== */
+      const STORAGE_PL = 'bombaos_v4_playlists';
+      const STORAGE_TV = 'bombaos_v4_custom_tv';
+      const STORAGE_PREFS = 'bombaos_v4_prefs';
+
+      const GENRES = [
+        {
+          id: 'balkan', name: 'Balkan & Party', accent: '#f59e0b', rgb: '245, 158, 11',
+          preview: 'Sandu Ciorba, SMiLE.dk, Ylvis, Sigrid',
+          tracks: [
+            { id: 'H1wfARfDY4s', ids: ['H1wfARfDY4s', 'Fj3C_mt7o0U', 'CyrRmoqwsuE'], title: 'Dalibomba', artist: 'Sandu Ciorba' },
+            { id: '3KmNKZJ-dOI', ids: ['3KmNKZJ-dOI', 'l6j8JSYpr_k', 'dyanhjO6bgo'], title: 'Pe Cimpoi', artist: 'Sandu Ciorba' },
+            { id: 'VB4NExi5uXs', ids: ['VB4NExi5uXs', 'NGDSWOhPRQI', 'DA-zNskaAK8'], title: 'Papu', artist: 'Sandu Ciorba' },
+            { id: 'A3g-lPWvXDI', ids: ['A3g-lPWvXDI'], title: 'Ia d-aici ca n-ai servici', artist: 'Sandu Ciorba' },
+            { id: 'QzcvRDWgRIE', ids: ['QzcvRDWgRIE', 'cb9t_MJdK9Q', '7OwqW0nPnDk'], title: 'Butterfly', artist: 'SMiLE.dk' },
+            { id: 'Yn-oemgzlEU', ids: ['Yn-oemgzlEU', 'C_ZV6ZRmReU', '4x4sHMnJsKY'], title: 'Jan Egeland', artist: 'Ylvis' },
+            { id: 'klJhWr_FTaE', ids: ['klJhWr_FTaE', 'SwtmahfsqPA'], title: 'Stonehenge', artist: 'Ylvis' },
+            { id: 'z6A2LHGx8_A', ids: ['z6A2LHGx8_A', 'ATh2tjFAHmg', '0tXeXW-_-gE'], title: 'High Five', artist: 'Sigrid' },
+            { id: 'xzonQoON9eo', ids: ['xzonQoON9eo'], title: "Don't Kill My Vibe", artist: 'Sigrid' }
+          ]
+        },
+        {
+          id: 'rock', name: 'Grunge, Rock & Metal', accent: '#ef4444', rgb: '239, 68, 68',
+          preview: 'Alice In Chains, Pearl Jam, Metallica, Disturbed',
+          tracks: [
+            { id: 'Nco_kh8xJDs', ids: ['Nco_kh8xJDs', 'mOJEcEkR1a8', 'Jaa7RCdksC4'], title: 'Would?', artist: 'Alice In Chains' },
+            { id: 'TAqZb52sgpU', ids: ['TAqZb52sgpU'], title: 'Man in the Box', artist: 'Alice In Chains' },
+            { id: 'zTuD8k3JvxQ', ids: ['zTuD8k3JvxQ'], title: 'Them Bones', artist: 'Alice In Chains' },
+            { id: 'CxKWTzr-k6s', ids: ['CxKWTzr-k6s', 'tkbgtVFlyCQ', 'q90DPCu_-zk'], title: 'Even Flow', artist: 'Pearl Jam' },
+            { id: 'lm8oxC24QZc', ids: ['lm8oxC24QZc', 'cl4cLEToPfc', 'ABsslEoL0-c'], title: 'Society', artist: 'Eddie Vedder' },
+            { id: 'CD-E-LDc384', ids: ['CD-E-LDc384', 'XZuM4zFg-60', '87by1DjfxLw'], title: 'Enter Sandman', artist: 'Metallica' },
+            { id: 'Aiay8I5IPB8', ids: ['Aiay8I5IPB8', '3UVFLXSkte0', 'sUKY3l9Buiw'], title: 'How You Remind Me', artist: 'Nickelback' },
+            { id: '09LTT0xwdfw', ids: ['09LTT0xwdfw', 'Ea6JCPUfito', 'Y03H9uEzybc'], title: 'Down With The Sickness', artist: 'Disturbed' },
+            { id: '3mbBbFH9fAg', ids: ['3mbBbFH9fAg', 'efc7njKAfgo'], title: 'Black Hole Sun', artist: 'Soundgarden' },
+            { id: '7QU1nvuxaMA', ids: ['7QU1nvuxaMA', 'YGfllz_P2_k'], title: 'Like a Stone', artist: 'Audioslave' }
+          ]
+        },
+        {
+          id: 'hiphop', name: 'Svensk Hip Hop', accent: '#10b981', rgb: '16, 185, 129',
+          preview: 'Fronda, QBN Flow, Promoe & Timbuktu, Snook, 2Pac',
+          tracks: [
+            { id: 'ZX-e39HuTUw', ids: ['ZX-e39HuTUw', '4Am_yWgWllM', '9IR9FYnhrjo'], title: 'Rullar Fram', artist: 'Fronda' },
+            { id: 'eKQxYnWwIGc', ids: ['eKQxYnWwIGc', 'M0VJBYF_Ltg', 'SIdq2QkOYzk'], title: 'Dagboken', artist: 'QBN Flow' },
+            { id: 'ciUA2GHN6BA', ids: ['ciUA2GHN6BA', 'ifpJE71_mkQ'], title: 'Mammas Gata', artist: 'Promoe ft. Timbuktu, Supreme & Grega' },
+            { id: 'W_eepOSos88', ids: ['W_eepOSos88', 'DdTsvYOIquo'], title: 'Mister Cool', artist: 'Snook' },
+            { id: 'eXvBjCO19QY', ids: ['eXvBjCO19QY', 'M8Wj6-gPY0g', '9ZeTJ3PoXTI'], title: 'Changes', artist: '2Pac' }
+          ]
+        },
+        {
+          id: 'gaming', name: 'Gaming & Kult', accent: '#8b5cf6', rgb: '139, 92, 246',
+          preview: 'Cranius, Kraftwerk',
+          tracks: [
+            { id: 'TR7FC-h0Fb8', ids: ['TR7FC-h0Fb8', 'XIgj5HRR87g'], title: "Don't Make Me Get My Main", artist: 'Cranius' },
+            { id: 'xcPW4qVMVrc', ids: ['xcPW4qVMVrc', 'jidHPDAEHCQ'], title: 'Big Blue Dress', artist: 'Cranius' },
+            { id: '6Rid4pS131M', ids: ['6Rid4pS131M'], title: 'Ulduar', artist: 'Cranius' },
+            { id: 'u_DZmgArjqU', ids: ['u_DZmgArjqU', '-wop47G2qeY', 'BcJ1q0c1F4g'], title: 'The Robots', artist: 'Kraftwerk' }
+          ]
+        }
+      ];
+
+      const TV_CHANNELS = [
+        {
+          id: 'nymo', name: 'Nyhetsmorgon', sub: 'TV4 · Morgon & intervjuer',
+          seedVideoId: 'hK3AQ3xJC0Y', query: 'Nyhetsmorgon TV4',
+          fallbackTracks: [
+            { id: 'hK3AQ3xJC0Y', title: 'Så förlänger du livet på julblommorna', artist: 'Nyhetsmorgon · TV4' },
+            { id: '74dKZdGK-jQ', title: 'Han vinner Bäst i test', artist: 'Nyhetsmorgon · TV4' },
+            { id: '9AbB-As6AoI', title: 'Stor smittspridning inför julhelgen', artist: 'Nyhetsmorgon · TV4' },
+            { id: '0Mj1P1bDHSE', title: 'Andersson om V: ”Saknar verklighetsförankring”', artist: 'Nyhetsmorgon · TV4' },
+            { id: 'ngXTowq3Bes', title: 'Skrattfest i studion efter Martins missförstånd', artist: 'Nyhetsmorgon · TV4' }
+          ]
+        },
+        {
+          id: 'efter5', name: 'Efter fem', sub: 'TV4 · Aktuellt & gäster',
+          seedVideoId: 'u2zpX7iVlVc', query: 'Efter fem TV4',
+          fallbackTracks: [
+            { id: 'u2zpX7iVlVc', title: 'Nya medicinerna revolutionerar obesitasvården', artist: 'Efter fem · TV4' },
+            { id: 'pp-j-6qTANw', title: 'Här tillagas popcornsallad i studion', artist: 'Efter fem · TV4' },
+            { id: 'GYqylr1_nPc', title: 'Henrik om första och sista gången han åt ostron', artist: 'Efter fem · TV4' },
+            { id: 'GiUPl4ERRd4', title: 'Världens största gamingcenter invigs i Stockholm', artist: 'Efter fem · TV4' }
+          ]
+        },
+        {
+          id: 'tv4nyheter', name: 'TV4 Nyheterna', sub: 'TV4 · Nyheter & Story',
+          seedVideoId: 'Uyu-NAf36N0', query: 'TV4 Nyheterna',
+          fallbackTracks: [
+            { id: 'Uyu-NAf36N0', title: 'Grannarnas oro för rysshuset – Nyheterna Story', artist: 'TV4 Nyheterna' },
+            { id: '6amAoamEGF0', title: 'Cancerexperten Tony död i cancer', artist: 'TV4 Nyheterna' },
+            { id: 'h1Mlq0dhpFI', title: 'Julmusten börjar ta slut: ”Tömt lagret”', artist: 'TV4 Nyheterna' },
+            { id: '0MbHs0cky6Y', title: 'Så fungerar valet 2026: riksdag, region och kommun', artist: 'TV4 Nyheterna' }
+          ]
+        },
+        {
+          id: 'svt', name: 'SVT', sub: 'SVT · Nyheter & satir',
+          seedVideoId: 'C3qDiLqnGNw', query: 'SVT Nyheter',
+          fallbackTracks: [
+            { id: 'C3qDiLqnGNw', title: 'Så rustas Kaliningrad – 30 mil från Sverige', artist: 'SVT Nyheter' },
+            { id: '7vw4ucXPW9U', title: 'Fyra scenarion: Så kan en ny regering bildas', artist: 'SVT' },
+            { id: 'bQgfiM60vmA', title: 'AI-datacenter – Svenska nyheter', artist: 'SVT Humor' },
+            { id: 'i1q_ckeUC5Y', title: 'Svenska nyheter S18 EP9', artist: 'SVT Humor' }
+          ]
+        }
+      ];
+
+      /* ======================================================================
+         2. APPLIKATIONSTILLSTÅND
+         ====================================================================== */
+      const state = {
+        mode: 'musik',          // 'musik' | 'tv'
+        viewType: 'genre',      // 'genre' | 'playlist' | 'queue' | 'tv'
+        viewId: 'balkan',
+        userPlaylists: [],      // [{ id, name, tracks: [{id, title, artist, ids?}] }]
+        customTv: [],           // [{ id, name, query, tracks: [...] }]
+        tvFeedCache: {},        // channelId -> tracks[]
+        queue: [],              // [{ id, title, artist, ids? }]
+        currentTrack: null,
+        sourceIndex: 0,
+        useNoCookie: true,
+        domainTried: false,
+        isPlaying: false,
+        shuffle: false,
+        autoNext: true,
+        fxEnabled: true,
+        winOpen: false,
+        winMaximized: false,
+        theater: false,
+        ytApiReady: false,
+        ytPlayer: null,
+        pendingVideoId: null,
+        editingPlaylistId: null,
+        trackToSave: null,
+        refreshingTv: false
+      };
+
+      /* ======================================================================
+         3. HJÄLPFUNKTIONER & LAGRING
+         ====================================================================== */
+      const $ = (id) => document.getElementById(id);
+
+      function toast(msg) {
+        const wrap = $('toast-wrap');
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        wrap.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s';
+          setTimeout(() => el.remove(), 220);
+        }, 2400);
+      }
+
+      function esc(str) {
+        return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      }
+
+      function formatTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return '00:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function thumbUrl(id) {
+        return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+      }
+
+      function extractYouTubeId(input) {
+        const str = (input || '').trim();
+        if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
+        const patterns = [
+          /(?:youtube\.com\/watch\?v=|youtube\.com\/embed\/|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+          /[?&]v=([a-zA-Z0-9_-]{11})/
+        ];
+        for (const p of patterns) {
+          const m = str.match(p);
+          if (m && m[1]) return m[1];
+        }
+        return null;
+      }
+
+      function setAccent(hex, rgb) {
+        document.documentElement.style.setProperty('--accent', hex);
+        document.documentElement.style.setProperty('--accent-rgb', rgb);
+      }
+
+      function loadStorage() {
+        try {
+          const pl = JSON.parse(localStorage.getItem(STORAGE_PL) || '[]');
+          if (Array.isArray(pl)) state.userPlaylists = pl;
+        } catch (_) {}
+        try {
+          const tv = JSON.parse(localStorage.getItem(STORAGE_TV) || '[]');
+          if (Array.isArray(tv)) state.customTv = tv;
+        } catch (_) {}
+        try {
+          const prefs = JSON.parse(localStorage.getItem(STORAGE_PREFS) || '{}');
+          if (typeof prefs.fxEnabled === 'boolean') state.fxEnabled = prefs.fxEnabled;
+          if (typeof prefs.useNoCookie === 'boolean') state.useNoCookie = prefs.useNoCookie;
+          if (typeof prefs.autoNext === 'boolean') state.autoNext = prefs.autoNext;
+        } catch (_) {}
+      }
+
+      function saveStorage() {
+        try {
+          localStorage.setItem(STORAGE_PL, JSON.stringify(state.userPlaylists));
+          localStorage.setItem(STORAGE_TV, JSON.stringify(state.customTv));
+          localStorage.setItem(STORAGE_PREFS, JSON.stringify({
+            fxEnabled: state.fxEnabled,
+            useNoCookie: state.useNoCookie,
+            autoNext: state.autoNext
+          }));
+        } catch (_) {}
+      }
+
+      async function loadExternalPlaylistsJson() {
+        try {
+          const res = await fetch('./playlists.json', { cache: 'no-store' });
+          if (!res.ok) return;
+          const data = await res.json();
+          const list = Array.isArray(data) ? data : (Array.isArray(data.playlists) ? data.playlists : []);
+          let merged = 0;
+          list.forEach(pl => {
+            if (!pl || !pl.name || !Array.isArray(pl.tracks)) return;
+            const exists = state.userPlaylists.some(x => x.name.toLowerCase() === pl.name.toLowerCase());
+            if (!exists) {
+              state.userPlaylists.push({
+                id: pl.id || ('ext_' + Date.now() + '_' + merged),
+                name: pl.name,
+                tracks: pl.tracks.filter(t => t && t.id && t.title)
+              });
+              merged++;
+            }
+          });
+          if (merged > 0) {
+            saveStorage();
+            renderDesktop();
+            renderSidebar();
+          }
+        } catch (_) {}
+      }
+
+      function getAllLocalTracks() {
+        const map = new Map();
+        GENRES.forEach(g => g.tracks.forEach(t => map.set(t.id, { ...t, genreName: g.name })));
+        state.userPlaylists.forEach(pl => pl.tracks.forEach(t => {
+          if (!map.has(t.id)) map.set(t.id, { ...t, genreName: pl.name });
+        }));
+        return Array.from(map.values());
+      }
+
+      function getActiveTrackList() {
+        if (state.viewType === 'genre') {
+          const g = GENRES.find(x => x.id === state.viewId) || GENRES[0];
+          return g.tracks;
+        }
+        if (state.viewType === 'playlist') {
+          const pl = state.userPlaylists.find(x => x.id === state.viewId);
+          return pl ? pl.tracks : [];
+        }
+        if (state.viewType === 'queue') {
+          return state.queue;
+        }
+        if (state.viewType === 'tv') {
+          if (state.tvFeedCache[state.viewId]?.length) return state.tvFeedCache[state.viewId];
+          const ch = TV_CHANNELS.find(c => c.id === state.viewId) || state.customTv.find(c => c.id === state.viewId);
+          return ch ? (ch.fallbackTracks || ch.tracks || []) : [];
+        }
+        return [];
+      }
+
+      /* ======================================================================
+         4. YOUTUBE IFRAME API & FEL 153-SKYDD
+         ====================================================================== */
+      window.onYouTubeIframeAPIReady = function () {
+        state.ytApiReady = true;
+        if (state.pendingVideoId) {
+          const vid = state.pendingVideoId;
+          state.pendingVideoId = null;
+          loadVideoInPlayer(vid);
+        }
+      };
+
+      function destroyPlayer() {
+        if (state.ytPlayer && typeof state.ytPlayer.destroy === 'function') {
+          try { state.ytPlayer.destroy(); } catch (_) {}
+        }
+        state.ytPlayer = null;
+        $('yt-mount').innerHTML = '';
+      }
+
+      function loadVideoInPlayer(videoId) {
+        if (!videoId) return;
+        const host = state.useNoCookie ? 'https://www.youtube-nocookie.com' : 'https://www.youtube.com';
+
+        if (!state.ytApiReady || typeof YT === 'undefined' || !YT.Player) {
+          state.pendingVideoId = videoId;
+          return;
+        }
+
+        const originVal = (window.location.origin && window.location.origin !== 'null') ? window.location.origin : undefined;
+        const playerVars = { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1 };
+        if (originVal) playerVars.origin = originVal;
+
+        if (!state.ytPlayer) {
+          state.ytPlayer = new YT.Player('yt-mount', {
+            host,
+            videoId,
+            playerVars,
+            events: {
+              onReady: (ev) => {
+                try {
+                  const iframe = ev.target.getIframe();
+                  if (iframe) iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+                  ev.target.playVideo();
+                } catch (_) {}
+              },
+              onStateChange: (ev) => {
+                if (ev.data === YT.PlayerState.PLAYING) setPlaying(true);
+                else if (ev.data === YT.PlayerState.PAUSED || ev.data === YT.PlayerState.CUED) setPlaying(false);
+                else if (ev.data === YT.PlayerState.ENDED) {
+                  setPlaying(false);
+                  if (state.autoNext) playNext();
+                }
+              },
+              onError: (ev) => handlePlayerError(ev.data)
+            }
+          });
+        } else {
+          try {
+            const iframe = state.ytPlayer.getIframe();
+            if (iframe) iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            state.ytPlayer.loadVideoById(videoId);
+          } catch (_) {
+            destroyPlayer();
+            loadVideoInPlayer(videoId);
+          }
+        }
+      }
+
+      function handlePlayerError(code) {
+        const t = state.currentTrack;
+        if (!t) return;
+        const ids = (t.ids && t.ids.length) ? t.ids : [t.id];
+
+        if (state.sourceIndex + 1 < ids.length) {
+          state.sourceIndex++;
+          toast(`Fel ${code} — testar reservkälla ${state.sourceIndex + 1}/${ids.length}`);
+          loadVideoInPlayer(ids[state.sourceIndex]);
+          return;
+        }
+        if (!state.domainTried) {
+          state.domainTried = true;
+          state.sourceIndex = 0;
+          state.useNoCookie = !state.useNoCookie;
+          saveStorage();
+          destroyPlayer();
+          toast(`Byter domän till ${state.useNoCookie ? 'youtube-nocookie.com' : 'youtube.com'}`);
+          loadVideoInPlayer(ids[0]);
+          return;
+        }
+        toast(`Kunde inte spela "${t.title}" (Fel ${code}).`);
+      }
+
+      function setPlaying(playing) {
+        state.isPlaying = playing;
+        document.body.classList.toggle('is-playing', playing);
+        $('btn-play').textContent = playing ? '⏸ Pausa' : '▶ Spela';
+        $('mini-play').textContent = playing ? '⏸' : '▶';
+        updateMiniPill();
+      }
+
+      function togglePlayPause() {
+        if (!state.currentTrack) {
+          openGenreDirect('balkan');
+          return;
+        }
+        if (!state.ytPlayer) return;
+        try {
+          if (state.isPlaying) state.ytPlayer.pauseVideo();
+          else state.ytPlayer.playVideo();
+        } catch (_) {}
+      }
+
+      /* ======================================================================
+         5. UPPSPELNING, KÖ & TV-FLÖDEN
+         ====================================================================== */
+      function playTrack(track) {
+        if (!track || !track.id) return;
+        state.currentTrack = track;
+        state.sourceIndex = 0;
+        state.domainTried = false;
+
+        openMediaDeck();
+        $('np-title').textContent = track.title;
+        $('np-artist').textContent = track.artist || 'YouTube';
+        $('mini-title').textContent = `${track.artist ? track.artist + ' — ' : ''}${track.title}`;
+        updateMiniPill();
+        renderRightPanel();
+
+        const ids = (track.ids && track.ids.length) ? track.ids : [track.id];
+        loadVideoInPlayer(ids[0]);
+      }
+
+      function playNext() {
+        if (state.queue.length > 0) {
+          const next = state.queue.shift();
+          renderSidebar();
+          playTrack(next);
+          return;
+        }
+        const list = getActiveTrackList();
+        if (!list.length) return;
+        const idx = list.findIndex(t => t.id === state.currentTrack?.id);
+        let next;
+        if (state.shuffle && state.mode === 'musik' && list.length > 1) {
+          let r = idx;
+          while (r === idx) r = Math.floor(Math.random() * list.length);
+          next = list[r];
+        } else {
+          next = list[(idx + 1) % list.length];
+        }
+        if (next) playTrack(next);
+      }
+
+      function playPrev() {
+        const list = getActiveTrackList();
+        if (!list.length) return;
+        const idx = list.findIndex(t => t.id === state.currentTrack?.id);
+        const prev = list[(idx - 1 + list.length) % list.length];
+        if (prev) playTrack(prev);
+      }
+
+      function addToQueue(track) {
+        state.queue.push({ id: track.id, title: track.title, artist: track.artist || 'YouTube', ids: track.ids });
+        renderSidebar();
+        if (state.viewType === 'queue') renderRightPanel();
+        toast(`+ Kö: ${track.title}`);
+      }
+
+      function openGenreDirect(genreId, forceShuffle = false) {
+        const g = GENRES.find(x => x.id === genreId) || GENRES[0];
+        state.mode = 'musik';
+        state.viewType = 'genre';
+        state.viewId = g.id;
+        setAccent(g.accent, g.rgb);
+        if (forceShuffle) {
+          state.shuffle = true;
+          $('btn-shuffle').classList.add('active');
+        }
+        syncModeUI();
+        renderSidebar();
+        renderRightPanel();
+        const pick = forceShuffle ? g.tracks[Math.floor(Math.random() * g.tracks.length)] : g.tracks[0];
+        playTrack(pick);
+      }
+
+      function openPlaylistDirect(plId) {
+        const pl = state.userPlaylists.find(x => x.id === plId);
+        if (!pl) return;
+        state.mode = 'musik';
+        state.viewType = 'playlist';
+        state.viewId = pl.id;
+        setAccent('#f59e0b', '245, 158, 11');
+        syncModeUI();
+        renderSidebar();
+        renderRightPanel();
+        openMediaDeck();
+        if (pl.tracks.length > 0) playTrack(pl.tracks[0]);
+        else toast(`"${pl.name}" är tom — sök efter låtar uppe i toppbaren.`);
+      }
+
+      async function refreshTvChannel(channel, autoPlayIfNone = false) {
+        if (!channel) return;
+        state.refreshingTv = true;
+        renderRightPanel();
+        try {
+          const params = new URLSearchParams();
+          if (channel.seedVideoId) params.set('seedVideoId', channel.seedVideoId);
+          if (channel.query) params.set('q', channel.query);
+          params.set('limit', '12');
+
+          const res = await fetch(`/api/search?${params.toString()}`);
+          if (res.ok) {
+            const data = await res.json();
+            const items = Array.isArray(data) ? data : (data.results || data.items || []);
+            if (items.length > 0) {
+              state.tvFeedCache[channel.id] = items.map(it => ({
+                id: it.id || it.videoId,
+                title: it.title,
+                artist: it.channel || it.artist || channel.name,
+                duration: it.duration || ''
+              })).filter(x => x.id);
+              if (autoPlayIfNone && !state.currentTrack && state.tvFeedCache[channel.id][0]) {
+                playTrack(state.tvFeedCache[channel.id][0]);
+              }
+            }
+          }
+        } catch (_) {
+          // Fallback-klipp används automatiskt
+        } finally {
+          state.refreshingTv = false;
+          renderRightPanel();
+        }
+      }
+
+      function openTvDirect(channelId) {
+        const ch = TV_CHANNELS.find(c => c.id === channelId) || state.customTv.find(c => c.id === channelId);
+        if (!ch) return;
+        state.mode = 'tv';
+        state.viewType = 'tv';
+        state.viewId = ch.id;
+        setAccent('#38bdf8', '56, 189, 248');
+        syncModeUI();
+        renderSidebar();
+        renderRightPanel();
+        openMediaDeck();
+
+        const list = getActiveTrackList();
+        if (list.length > 0) playTrack(list[0]);
+        refreshTvChannel(ch, list.length === 0);
+      }
+
+      function switchMode(newMode) {
+        state.mode = newMode;
+        if (newMode === 'tv') {
+          setAccent('#38bdf8', '56, 189, 248');
+          if (state.viewType !== 'tv') {
+            state.viewType = 'tv';
+            state.viewId = TV_CHANNELS[0].id;
+          }
+        } else {
+          const g = GENRES.find(x => x.id === state.viewId) || GENRES[0];
+          setAccent(g.accent, g.rgb);
+          if (state.viewType === 'tv') {
+            state.viewType = 'genre';
+            state.viewId = 'balkan';
+          }
+        }
+        syncModeUI();
+        renderSidebar();
+        renderRightPanel();
+      }
+
+      function syncModeUI() {
+        const isMusik = state.mode === 'musik';
+        $('top-mode-musik').classList.toggle('active', isMusik);
+        $('top-mode-tv').classList.toggle('active', !isMusik);
+        $('side-mode-musik').classList.toggle('active', isMusik);
+        $('side-mode-tv').classList.toggle('active', !isMusik);
+        $('btn-shuffle').style.display = isMusik ? 'inline-flex' : 'none';
+        $('sidebar-footer').style.display = isMusik ? 'flex' : 'none';
+      }
+
+      /* ======================================================================
+         6. FÖNSTERHANTERING (UNIFIED MEDIADECK)
+         ====================================================================== */
+      function openMediaDeck() {
+        state.winOpen = true;
+        $('mediadeck').classList.remove('hidden-win');
+        $('desktop').classList.add('dimmed');
+        updateMiniPill();
+      }
+
+      function minimizeMediaDeck() {
+        state.winOpen = false;
+        $('mediadeck').classList.add('hidden-win');
+        $('desktop').classList.remove('dimmed');
+        updateMiniPill();
+      }
+
+      function toggleMaximizeMediaDeck() {
+        state.winMaximized = !state.winMaximized;
+        $('mediadeck').classList.toggle('maximized', state.winMaximized);
+      }
+
+      function updateMiniPill() {
+        const show = Boolean(state.currentTrack) && (!state.winOpen || state.isPlaying);
+        $('mini-pill').classList.toggle('visible', show);
+      }
+
+      function layoutMediaDeck() {
+        const el = $('mediadeck');
+        const vw = window.innerWidth;
+        const vh = window.innerHeight - 48;
+        if (vw < 820) {
+          el.style.left = '0px';
+          el.style.top = '48px';
+          el.style.width = '100%';
+          el.style.height = vh + 'px';
+          el.style.borderRadius = '0';
+          return;
+        }
+        const w = Math.min(1220, vw - 48);
+        const h = Math.min(720, vh - 40);
+        el.style.width = w + 'px';
+        el.style.height = h + 'px';
+        el.style.left = Math.round((vw - w) / 2) + 'px';
+        el.style.top = Math.round(48 + (vh - h) / 2) + 'px';
+        el.style.borderRadius = '';
+      }
+
+      function initDragging() {
+        const handle = $('win-drag-handle');
+        const winEl = $('mediadeck');
+        handle.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('button') || state.winMaximized || window.innerWidth < 820) return;
+          document.body.classList.add('is-dragging');
+          handle.setPointerCapture(e.pointerId);
+          const sx = e.clientX, sy = e.clientY;
+          const ol = winEl.offsetLeft, ot = winEl.offsetTop;
+
+          const onMove = (ev) => {
+            const nx = Math.min(Math.max(-winEl.offsetWidth + 120, ol + (ev.clientX - sx)), window.innerWidth - 120);
+            const ny = Math.min(Math.max(48, ot + (ev.clientY - sy)), window.innerHeight - 48);
+            winEl.style.left = nx + 'px';
+            winEl.style.top = ny + 'px';
+          };
+          const onUp = () => {
+            document.body.classList.remove('is-dragging');
+            handle.removeEventListener('pointermove', onMove);
+            handle.removeEventListener('pointerup', onUp);
+          };
+          handle.addEventListener('pointermove', onMove);
+          handle.addEventListener('pointerup', onUp);
+        });
+      }
+
+      /* ======================================================================
+         7. RENDERING: DESKTOP, SIDEBAR & RIGHT PANEL
+         ====================================================================== */
+      function renderDesktop() {
+        // 1. Musik-genrer
+        const gWrap = $('desktop-genres');
+        gWrap.innerHTML = '';
+        GENRES.forEach(g => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'launch-card';
+          btn.style.setProperty('--card-accent', g.accent);
+          btn.innerHTML = `
+            <div class="card-top">
+              <span class="card-title">${esc(g.name)}</span>
+              <span class="card-badge tabular">${g.tracks.length}</span>
+            </div>
+            <div class="card-sub">${esc(g.preview)}</div>
+          `;
+          btn.addEventListener('click', () => openGenreDirect(g.id));
+          gWrap.appendChild(btn);
+        });
+
+        // 2. Svensk TV
+        const tvWrap = $('desktop-tv');
+        tvWrap.innerHTML = '';
+        TV_CHANNELS.forEach(ch => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'launch-card';
+          btn.style.setProperty('--card-accent', '#38bdf8');
+          btn.innerHTML = `
+            <div class="card-top">
+              <span class="card-title">${esc(ch.name)}</span>
+              <span class="card-badge">TV</span>
+            </div>
+            <div class="card-sub">${esc(ch.sub)}</div>
+          `;
+          btn.addEventListener('click', () => openTvDirect(ch.id));
+          tvWrap.appendChild(btn);
+        });
+
+        // 3. Mina spellistor
+        const plWrap = $('desktop-playlists');
+        plWrap.innerHTML = '';
+        if (!state.userPlaylists.length) {
+          plWrap.innerHTML = `<div class="empty-playlists">Inga egna spellistor ännu — skapa en ny eller importera från Spotify CSV.</div>`;
+        } else {
+          state.userPlaylists.forEach(pl => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pl-chip';
+            btn.innerHTML = `<span>${esc(pl.name)}</span><span class="pl-chip-count tabular">${pl.tracks.length} spår</span>`;
+            btn.addEventListener('click', () => openPlaylistDirect(pl.id));
+            plWrap.appendChild(btn);
+          });
+        }
+      }
+
+      function renderSidebar() {
+        const wrap = $('sidebar-content');
+        wrap.innerHTML = '';
+
+        if (state.mode === 'musik') {
+          // Genrer
+          const gSec = document.createElement('div');
+          gSec.innerHTML = `<div class="side-group-head"><span>Genrer</span></div><div class="side-list"></div>`;
+          const gList = gSec.querySelector('.side-list');
+          GENRES.forEach(g => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'side-item' + (state.viewType === 'genre' && state.viewId === g.id ? ' active' : '');
+            btn.innerHTML = `<span class="side-item-name">${esc(g.name)}</span><span class="side-item-meta tabular">${g.tracks.length}</span>`;
+            btn.addEventListener('click', () => openGenreDirect(g.id));
+            gList.appendChild(btn);
+          });
+          wrap.appendChild(gSec);
+
+          // Mina spellistor
+          const plSec = document.createElement('div');
+          plSec.innerHTML = `
+            <div class="side-group-head">
+              <span>Mina spellistor</span>
+              <button type="button" class="side-mini-btn" id="side-new-pl" title="Ny spellista">＋</button>
+            </div>
+            <div class="side-list"></div>
+          `;
+          plSec.querySelector('#side-new-pl').addEventListener('click', () => openCreatePlaylistModal());
+          const plList = plSec.querySelector('.side-list');
+          if (!state.userPlaylists.length) {
+            plList.innerHTML = `<div style="padding:4px 8px;font-size:11px;color:var(--text-3);">Inga listor ännu</div>`;
+          } else {
+            state.userPlaylists.forEach(pl => {
+              const btn = document.createElement('div');
+              btn.className = 'side-item' + (state.viewType === 'playlist' && state.viewId === pl.id ? ' active' : '');
+              btn.innerHTML = `
+                <span class="side-item-name">${esc(pl.name)}</span>
+                <span class="side-item-meta">
+                  <span class="side-count-only tabular">${pl.tracks.length}</span>
+                  <span class="side-hover-acts">
+                    <button type="button" class="side-mini-btn" data-ren="${pl.id}" title="Döp om">✎</button>
+                    <button type="button" class="side-mini-btn del" data-del="${pl.id}" title="Ta bort">✕</button>
+                  </span>
+                </span>
+              `;
+              btn.addEventListener('click', (e) => {
+                if (e.target.closest('button')) return;
+                openPlaylistDirect(pl.id);
+              });
+              btn.querySelector('[data-ren]').addEventListener('click', () => openCreatePlaylistModal(pl.id));
+              btn.querySelector('[data-del]').addEventListener('click', () => {
+                state.userPlaylists = state.userPlaylists.filter(x => x.id !== pl.id);
+                saveStorage();
+                if (state.viewType === 'playlist' && state.viewId === pl.id) {
+                  state.viewType = 'genre';
+                  state.viewId = 'balkan';
+                }
+                renderDesktop();
+                renderSidebar();
+                renderRightPanel();
+                toast(`Tog bort "${pl.name}"`);
+              });
+              plList.appendChild(btn);
+            });
+          }
+          wrap.appendChild(plSec);
+
+          // Spelkö
+          const qSec = document.createElement('div');
+          qSec.innerHTML = `<div class="side-group-head"><span>Spelkö</span></div><div class="side-list"></div>`;
+          const qBtn = document.createElement('button');
+          qBtn.type = 'button';
+          qBtn.className = 'side-item' + (state.viewType === 'queue' ? ' active' : '');
+          qBtn.innerHTML = `<span class="side-item-name">Nästa i kön</span><span class="side-item-meta tabular">${state.queue.length}</span>`;
+          qBtn.addEventListener('click', () => {
+            state.viewType = 'queue';
+            renderSidebar();
+            renderRightPanel();
+          });
+          qSec.querySelector('.side-list').appendChild(qBtn);
+          wrap.appendChild(qSec);
+        } else {
+          // TV: Svenska kanaler
+          const tvSec = document.createElement('div');
+          tvSec.innerHTML = `<div class="side-group-head"><span>Svenska kanaler</span></div><div class="side-list"></div>`;
+          const tvList = tvSec.querySelector('.side-list');
+          TV_CHANNELS.forEach(ch => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'side-item' + (state.viewType === 'tv' && state.viewId === ch.id ? ' active' : '');
+            btn.innerHTML = `<span class="side-item-name">${esc(ch.name)}</span><span class="side-item-meta">TV</span>`;
+            btn.addEventListener('click', () => openTvDirect(ch.id));
+            tvList.appendChild(btn);
+          });
+          wrap.appendChild(tvSec);
+
+          // TV: Egna kanaler
+          const cSec = document.createElement('div');
+          cSec.innerHTML = `
+            <div class="side-group-head">
+              <span>Egna kanaler</span>
+              <button type="button" class="side-mini-btn" id="side-new-tv" title="Lägg till egen kanal">＋</button>
+            </div>
+            <div class="side-list"></div>
+          `;
+          cSec.querySelector('#side-new-tv').addEventListener('click', () => openModal('modal-tv-ch'));
+          const cList = cSec.querySelector('.side-list');
+          if (!state.customTv.length) {
+            cList.innerHTML = `<div style="padding:4px 8px;font-size:11px;color:var(--text-3);">Inga egna kanaler</div>`;
+          } else {
+            state.customTv.forEach(ch => {
+              const btn = document.createElement('div');
+              btn.className = 'side-item' + (state.viewType === 'tv' && state.viewId === ch.id ? ' active' : '');
+              btn.innerHTML = `
+                <span class="side-item-name">${esc(ch.name)}</span>
+                <span class="side-item-meta">
+                  <button type="button" class="side-mini-btn del" data-del-tv="${ch.id}" title="Ta bort">✕</button>
+                </span>
+              `;
+              btn.addEventListener('click', (e) => {
+                if (e.target.closest('button')) return;
+                openTvDirect(ch.id);
+              });
+              btn.querySelector('[data-del-tv]').addEventListener('click', () => {
+                state.customTv = state.customTv.filter(x => x.id !== ch.id);
+                saveStorage();
+                if (state.viewId === ch.id) openTvDirect(TV_CHANNELS[0].id);
+                else renderSidebar();
+                toast(`Tog bort "${ch.name}"`);
+              });
+              cList.appendChild(btn);
+            });
+          }
+          wrap.appendChild(cSec);
+        }
+      }
+
+      function renderRightPanel() {
+        const list = getActiveTrackList();
+        const actBtn = $('right-action-btn');
+        let title = 'Spellista';
+
+        if (state.viewType === 'genre') {
+          const g = GENRES.find(x => x.id === state.viewId);
+          title = g ? g.name : 'Musik';
+          actBtn.textContent = 'Slumpa';
+          actBtn.onclick = () => openGenreDirect(state.viewId, true);
+        } else if (state.viewType === 'playlist') {
+          const pl = state.userPlaylists.find(x => x.id === state.viewId);
+          title = pl ? pl.name : 'Spellista';
+          actBtn.textContent = 'Slumpa';
+          actBtn.onclick = () => {
+            if (!list.length) return;
+            state.shuffle = true;
+            $('btn-shuffle').classList.add('active');
+            playTrack(list[Math.floor(Math.random() * list.length)]);
+          };
+        } else if (state.viewType === 'queue') {
+          title = 'Spelkö';
+          actBtn.textContent = 'Rensa kö';
+          actBtn.onclick = () => {
+            state.queue = [];
+            renderSidebar();
+            renderRightPanel();
+            toast('Spelkön rensad');
+          };
+        } else if (state.viewType === 'tv') {
+          const ch = TV_CHANNELS.find(c => c.id === state.viewId) || state.customTv.find(c => c.id === state.viewId);
+          title = ch ? ch.name : 'Svensk TV';
+          actBtn.innerHTML = state.refreshingTv ? '<span class="spin">↻</span> Laddar' : '↻ Uppdatera';
+          actBtn.onclick = () => refreshTvChannel(ch, false);
+        }
+
+        $('win-title').textContent = `MediaDeck — ${title}`;
+        $('right-title').textContent = title;
+        $('right-count').textContent = `${list.length} ${state.viewType === 'tv' ? 'klipp' : 'spår'}`;
+
+        const wrap = $('right-list');
+        wrap.innerHTML = '';
+        if (!list.length) {
+          wrap.innerHTML = `<div style="padding:20px 12px;text-align:center;color:var(--text-3);font-size:12px;">Inga objekt här ännu.</div>`;
+          return;
+        }
+
+        list.forEach((item, idx) => {
+          const isActive = state.currentTrack && state.currentTrack.id === item.id;
+          const row = document.createElement('div');
+          row.className = 'track-row' + (isActive ? ' active' : '');
+          const isRemovable = state.viewType === 'playlist' || state.viewType === 'queue';
+          row.innerHTML = `
+            <img class="track-thumb" src="${thumbUrl(item.id)}" alt="" loading="lazy" />
+            <div class="track-meta">
+              <div class="track-name">${esc(item.title)}</div>
+              <div class="track-artist">${esc(item.artist || '')}</div>
+            </div>
+            <div class="track-acts">
+              ${!isRemovable ? `<button type="button" class="icon-btn sm" data-q title="Lägg i kö">+ Kö</button>` : ''}
+              ${!isRemovable ? `<button type="button" class="icon-btn sm" data-pl title="Lägg i spellista">+</button>` : ''}
+              ${isRemovable ? `<button type="button" class="icon-btn sm" data-rm title="Ta bort">×</button>` : ''}
+            </div>
+          `;
+          row.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            playTrack(item);
+          });
+          const qBtn = row.querySelector('[data-q]');
+          if (qBtn) qBtn.addEventListener('click', () => addToQueue(item));
+          const plBtn = row.querySelector('[data-pl]');
+          if (plBtn) plBtn.addEventListener('click', () => openPickPlaylistModal(item));
+          const rmBtn = row.querySelector('[data-rm]');
+          if (rmBtn) {
+            rmBtn.addEventListener('click', () => {
+              if (state.viewType === 'queue') {
+                state.queue.splice(idx, 1);
+              } else if (state.viewType === 'playlist') {
+                const pl = state.userPlaylists.find(x => x.id === state.viewId);
+                if (pl) {
+                  pl.tracks.splice(idx, 1);
+                  saveStorage();
+                  renderDesktop();
+                }
+              }
+              renderSidebar();
+              renderRightPanel();
+            });
+          }
+          wrap.appendChild(row);
+        });
+      }
+
+      /* ======================================================================
+         8. LIVE YOUTUBE-SÖKNING & LOKAL SÖKNING I TOPPBAREN
+         ====================================================================== */
+      let searchTimer = null;
+      let searchSeq = 0;
+
+      function closeSearchDropdown() {
+        $('search-dropdown').classList.remove('open');
+      }
+
+      function renderSearchDropdown(query, liveResults, liveError) {
+        const dd = $('search-dropdown');
+        const q = query.trim();
+        if (!q) {
+          dd.classList.remove('open');
+          return;
+        }
+
+        dd.innerHTML = '';
+        dd.classList.add('open');
+
+        // Kolla om användaren klistrade in en direkt YouTube-länk / ID
+        const directId = extractYouTubeId(q);
+        if (directId) {
+          const directTrack = { id: directId, title: `YouTube-video (${directId})`, artist: 'Direktlänk' };
+          dd.innerHTML += `<div class="sd-section-title"><span>Direkt YouTube-länk</span></div>`;
+          dd.appendChild(createSearchRow(directTrack));
+        }
+
+        // 1. I ditt bibliotek
+        const qLow = q.toLowerCase();
+        const localMatches = getAllLocalTracks().filter(t =>
+          t.title.toLowerCase().includes(qLow) || (t.artist || '').toLowerCase().includes(qLow)
+        ).slice(0, 5);
+
+        if (localMatches.length) {
+          const head = document.createElement('div');
+          head.className = 'sd-section-title';
+          head.innerHTML = `<span>I ditt bibliotek</span><span class="tabular">${localMatches.length}</span>`;
+          dd.appendChild(head);
+          localMatches.forEach(t => dd.appendChild(createSearchRow(t)));
+        }
+
+        // 2. YouTube Live
+        const liveHead = document.createElement('div');
+        liveHead.className = 'sd-section-title';
+        liveHead.innerHTML = `<span>YouTube Live</span><span>${liveResults === null && !liveError ? 'Söker...' : ''}</span>`;
+        dd.appendChild(liveHead);
+
+        if (liveError) {
+          const hint = document.createElement('div');
+          hint.className = 'sd-hint';
+          hint.textContent = 'Live-sök aktiveras på Netlify — du kan även klistra in en YouTube-länk här för direktuppspelning.';
+          dd.appendChild(hint);
+        } else if (Array.isArray(liveResults)) {
+          if (!liveResults.length) {
+            const empty = document.createElement('div');
+            empty.className = 'sd-hint';
+            empty.textContent = 'Inga träffar på YouTube.';
+            dd.appendChild(empty);
+          } else {
+            liveResults.forEach(item => dd.appendChild(createSearchRow(item)));
+          }
+        }
+      }
+
+      function createSearchRow(track) {
+        const row = document.createElement('div');
+        row.className = 'sd-item';
+        const sub = [track.artist || track.channel || '', track.duration || ''].filter(Boolean).join(' · ');
+        row.innerHTML = `
+          <img class="sd-thumb" src="${thumbUrl(track.id)}" alt="" loading="lazy" />
+          <div class="sd-info">
+            <div class="sd-title">${esc(track.title)}</div>
+            <div class="sd-sub">${esc(sub)}</div>
+          </div>
+          <div class="sd-actions">
+            <button type="button" class="icon-btn sm primary" data-s-play>▶ Spela</button>
+            <button type="button" class="icon-btn sm" data-s-q>+ Kö</button>
+            <button type="button" class="icon-btn sm" data-s-pl>+ Lista</button>
+          </div>
+        `;
+        row.querySelector('[data-s-play]').addEventListener('click', () => {
+          closeSearchDropdown();
+          playTrack(track);
+        });
+        row.querySelector('[data-s-q]').addEventListener('click', () => addToQueue(track));
+        row.querySelector('[data-s-pl]').addEventListener('click', () => {
+          closeSearchDropdown();
+          openPickPlaylistModal(track);
+        });
+        return row;
+      }
+
+      function handleSearchInput(val) {
+        const q = val.trim();
+        if (!q) {
+          closeSearchDropdown();
+          return;
+        }
+        renderSearchDropdown(q, null, false);
+        clearTimeout(searchTimer);
+        const seq = ++searchSeq;
+        searchTimer = setTimeout(async () => {
+          try {
+            const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=10`);
+            if (seq !== searchSeq) return;
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const raw = Array.isArray(data) ? data : (data.results || data.items || []);
+            const mapped = raw.map(it => ({
+              id: it.id || it.videoId,
+              title: it.title,
+              artist: it.channel || it.artist || 'YouTube',
+              duration: it.duration || ''
+            })).filter(x => x.id);
+            renderSearchDropdown(q, mapped, false);
+          } catch (_) {
+            if (seq !== searchSeq) return;
+            renderSearchDropdown(q, [], true);
+          }
+        }, 350);
+      }
+
+      /* ======================================================================
+         9. MODALER: SPELLISTOR, SPOTIFY CSV-IMPORT, TV-KANAL & BACKUP
+         ====================================================================== */
+      function openModal(id) { $(id).classList.add('open'); }
+      function closeModal(id) { $(id).classList.remove('open'); }
+
+      function openCreatePlaylistModal(renameId = null) {
+        state.editingPlaylistId = renameId;
+        const pl = renameId ? state.userPlaylists.find(x => x.id === renameId) : null;
+        $('modal-pl-title').textContent = pl ? 'Döp om spellista' : 'Ny spellista';
+        $('input-pl-name').value = pl ? pl.name : '';
+        openModal('modal-pl');
+        setTimeout(() => $('input-pl-name').focus(), 20);
+      }
+
+      function openPickPlaylistModal(track) {
+        if (!track || !track.id) {
+          toast('Ingen aktiv låt att spara.');
+          return;
+        }
+        state.trackToSave = { id: track.id, title: track.title, artist: track.artist || 'YouTube', ids: track.ids };
+        $('pick-pl-track-label').textContent = `${track.artist ? track.artist + ' — ' : ''}${track.title}`;
+        const list = $('pick-pl-list');
+        list.innerHTML = '';
+
+        if (!state.userPlaylists.length) {
+          list.innerHTML = `<div style="font-size:11.5px;color:var(--text-3);">Skapa din första spellista nedan.</div>`;
+        } else {
+          state.userPlaylists.forEach(pl => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'side-item';
+            btn.style.border = '1px solid var(--border)';
+            btn.innerHTML = `<span>${esc(pl.name)}</span><span class="side-item-meta tabular">${pl.tracks.length} spår</span>`;
+            btn.addEventListener('click', () => {
+              if (!pl.tracks.some(x => x.id === state.trackToSave.id)) {
+                pl.tracks.push(state.trackToSave);
+                saveStorage();
+                renderDesktop();
+                renderSidebar();
+                if (state.viewType === 'playlist' && state.viewId === pl.id) renderRightPanel();
+                toast(`Sparade i "${pl.name}"`);
+              } else {
+                toast(`Finns redan i "${pl.name}"`);
+              }
+              closeModal('modal-pick-pl');
+            });
+            list.appendChild(btn);
+          });
+        }
+        $('input-inline-pl').value = '';
+        openModal('modal-pick-pl');
+      }
+
+      // Korrekt CSV-parser som hanterar citattecken och kommatecken
+      function parseCsvRows(text) {
+        const rows = [];
+        let row = [], cell = '', inQuotes = false;
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i], next = text[i + 1];
+          if (inQuotes) {
+            if (ch === '"' && next === '"') { cell += '"'; i++; }
+            else if (ch === '"') inQuotes = false;
+            else cell += ch;
+          } else {
+            if (ch === '"') inQuotes = true;
+            else if (ch === ',') { row.push(cell.trim()); cell = ''; }
+            else if (ch === '\n' || ch === '\r') {
+              if (ch === '\r' && next === '\n') i++;
+              row.push(cell.trim());
+              if (row.some(Boolean)) rows.push(row);
+              row = []; cell = '';
+            } else cell += ch;
+          }
+        }
+        if (cell.length || row.length) {
+          row.push(cell.trim());
+          if (row.some(Boolean)) rows.push(row);
+        }
+        return rows;
+      }
+
+      function parseImportInput(rawText) {
+        const text = (rawText || '').trim();
+        if (!text) return [];
+        const rows = parseCsvRows(text);
+        if (rows.length > 1) {
+          const header = rows[0].map(h => h.toLowerCase());
+          const trackIdx = header.findIndex(h => h.includes('track name'));
+          const artistIdx = header.findIndex(h => h.includes('artist name'));
+          if (trackIdx !== -1) {
+            return rows.slice(1).map(r => ({
+              title: r[trackIdx] || '',
+              artist: artistIdx !== -1 ? (r[artistIdx] || '').split(';')[0].trim() : ''
+            })).filter(x => x.title);
+          }
+        }
+        // Fallback: en rad per låt ("Artist - Titel" eller YouTube-URL)
+        return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+          const directId = extractYouTubeId(line);
+          if (directId) return { directId, title: `YouTube (${directId})`, artist: 'Importerad' };
+          const parts = line.split(/\s[-–—]\s/);
+          if (parts.length >= 2) return { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim() };
+          return { artist: '', title: line };
+        });
+      }
+
+      async function runSpotifyCsvImport() {
+        const items = parseImportInput($('csv-text').value);
+        if (!items.length) {
+          toast('Välj en CSV-fil eller klistra in låtar först.');
+          return;
+        }
+        const name = $('csv-pl-name').value.trim() || `Spotify-import ${new Date().toLocaleDateString('sv-SE')}`;
+        const prog = $('csv-progress');
+        const status = $('csv-status');
+        const bar = $('csv-bar');
+        const btn = $('btn-start-csv');
+
+        prog.classList.add('active');
+        btn.disabled = true;
+
+        const matched = [];
+        let apiFailed = false;
+
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          status.textContent = `Matchar ${i + 1} / ${items.length}: ${it.artist ? it.artist + ' - ' : ''}${it.title}`;
+          bar.style.width = `${Math.round(((i + 1) / items.length) * 100)}%`;
+
+          if (it.directId) {
+            matched.push({ id: it.directId, title: it.title, artist: it.artist });
+            continue;
+          }
+
+          try {
+            const q = `${it.artist} ${it.title}`.trim();
+            const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=1`);
+            if (!res.ok) throw new Error('API');
+            const data = await res.json();
+            const arr = Array.isArray(data) ? data : (data.results || data.items || []);
+            if (arr[0] && (arr[0].id || arr[0].videoId)) {
+              matched.push({
+                id: arr[0].id || arr[0].videoId,
+                title: it.title || arr[0].title,
+                artist: it.artist || arr[0].channel || 'YouTube'
+              });
+            }
+          } catch (_) {
+            apiFailed = true;
+            break;
+          }
+        }
+
+        btn.disabled = false;
+        prog.classList.remove('active');
+
+        if (apiFailed && !matched.length) {
+          toast('CSV-matchning kräver Netlify (/api/search). Klistra in YouTube-länkar lokalt.');
+          return;
+        }
+
+        if (matched.length > 0) {
+          const newPl = { id: 'pl_' + Date.now(), name, tracks: matched };
+          state.userPlaylists.push(newPl);
+          saveStorage();
+          renderDesktop();
+          renderSidebar();
+          closeModal('modal-csv');
+          $('csv-text').value = '';
+          $('csv-pl-name').value = '';
+          openPlaylistDirect(newPl.id);
+          toast(`Importerade ${matched.length} låtar till "${name}"`);
+        } else {
+          toast('Hittade inga matchande videor.');
+        }
+      }
+
+      /* ======================================================================
+         10. SUBTIL 60FPS BAKGRUNDSCANVAS (DARK GRID + SOFT PARTICLES)
+         ====================================================================== */
+      function startAmbientCanvas() {
+        const canvas = $('ambient-canvas');
+        const ctx = canvas.getContext('2d');
+        const particles = Array.from({ length: 26 }, () => ({
+          x: Math.random(), y: Math.random(),
+          vx: (Math.random() - 0.5) * 0.00025,
+          vy: (Math.random() - 0.5) * 0.00025,
+          r: 1 + Math.random() * 1.4
+        }));
+
+        function resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = window.innerWidth * dpr;
+          canvas.height = window.innerHeight * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resize();
+        window.addEventListener('resize', resize);
+
+        function tick() {
+          const w = window.innerWidth, h = window.innerHeight;
+          ctx.clearRect(0, 0, w, h);
+
+          if (state.fxEnabled) {
+            const rgb = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || '245, 158, 11';
+
+            // Subtle dark grid
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            const step = 64;
+            for (let x = 0; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+            for (let y = 0; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+            ctx.stroke();
+
+            // Soft drifting particles
+            ctx.fillStyle = `rgba(${rgb}, ${state.isPlaying ? 0.34 : 0.18})`;
+            for (const p of particles) {
+              p.x = (p.x + p.vx + 1) % 1;
+              p.y = (p.y + p.vy + 1) % 1;
+              ctx.beginPath();
+              ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      /* ======================================================================
+         11. HÄNDELSEHANTERARE & INIT
+         ====================================================================== */
+      function initEvents() {
+        // Topbar
+        $('btn-home').addEventListener('click', () => {
+          if (state.winOpen) minimizeMediaDeck();
+          else openMediaDeck();
+        });
+        $('top-mode-musik').addEventListener('click', () => { switchMode('musik'); if (!state.winOpen) openMediaDeck(); });
+        $('top-mode-tv').addEventListener('click', () => { switchMode('tv'); if (!state.winOpen) openMediaDeck(); });
+        $('side-mode-musik').addEventListener('click', () => switchMode('musik'));
+        $('side-mode-tv').addEventListener('click', () => switchMode('tv'));
+
+        $('mini-title').addEventListener('click', openMediaDeck);
+        $('mini-play').addEventListener('click', togglePlayPause);
+        $('mini-next').addEventListener('click', playNext);
+
+        $('btn-fx').addEventListener('click', () => {
+          state.fxEnabled = !state.fxEnabled;
+          $('btn-fx').textContent = state.fxEnabled ? 'FX: PÅ' : 'FX: AV';
+          saveStorage();
+        });
+
+        // Search
+        const searchInp = $('global-search');
+        searchInp.addEventListener('input', (e) => handleSearchInput(e.target.value));
+        searchInp.addEventListener('focus', (e) => { if (e.target.value.trim()) $('search-dropdown').classList.add('open'); });
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('.search-wrap')) closeSearchDropdown();
+        });
+
+        // Desktop buttons
+        $('btn-desktop-shuffle').addEventListener('click', () => openGenreDirect(GENRES[Math.floor(Math.random() * GENRES.length)].id, true));
+        $('btn-desktop-add-ch').addEventListener('click', () => openModal('modal-tv-ch'));
+        $('btn-desktop-new-pl').addEventListener('click', () => openCreatePlaylistModal());
+        $('btn-desktop-csv').addEventListener('click', () => openModal('modal-csv'));
+
+        // Window controls
+        $('win-close').addEventListener('click', minimizeMediaDeck);
+        $('win-min').addEventListener('click', minimizeMediaDeck);
+        $('win-max').addEventListener('click', toggleMaximizeMediaDeck);
+        $('btn-theater').addEventListener('click', () => {
+          state.theater = !state.theater;
+          $('mediadeck').classList.toggle('theater', state.theater);
+          $('btn-theater').classList.toggle('active', state.theater);
+        });
+
+        // Sidebar footer
+        $('side-btn-csv').addEventListener('click', () => openModal('modal-csv'));
+        $('side-btn-backup').addEventListener('click', () => openModal('modal-backup'));
+
+        // Player controls
+        $('btn-prev').addEventListener('click', playPrev);
+        $('btn-play').addEventListener('click', togglePlayPause);
+        $('btn-next').addEventListener('click', playNext);
+        $('btn-shuffle').addEventListener('click', () => {
+          state.shuffle = !state.shuffle;
+          $('btn-shuffle').classList.toggle('active', state.shuffle);
+          toast(state.shuffle ? 'Shuffle: PÅ' : 'Shuffle: AV');
+        });
+        $('btn-autonext').addEventListener('click', () => {
+          state.autoNext = !state.autoNext;
+          $('btn-autonext').classList.toggle('active', state.autoNext);
+          saveStorage();
+        });
+        $('btn-source').addEventListener('click', () => {
+          const t = state.currentTrack;
+          if (!t) return;
+          const ids = (t.ids && t.ids.length) ? t.ids : [t.id];
+          if (ids.length > 1) {
+            state.sourceIndex = (state.sourceIndex + 1) % ids.length;
+            toast(`Källa ${state.sourceIndex + 1}/${ids.length}`);
+            loadVideoInPlayer(ids[state.sourceIndex]);
+          } else {
+            state.useNoCookie = !state.useNoCookie;
+            saveStorage();
+            destroyPlayer();
+            toast(`Domän: ${state.useNoCookie ? 'youtube-nocookie.com' : 'youtube.com'}`);
+            loadVideoInPlayer(ids[0]);
+          }
+        });
+        $('btn-save-current').addEventListener('click', () => openPickPlaylistModal(state.currentTrack));
+
+        // Modals close
+        document.querySelectorAll('[data-close-modal]').forEach(btn => {
+          btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+        });
+        document.querySelectorAll('.modal-backdrop').forEach(bd => {
+          bd.addEventListener('click', (e) => { if (e.target === bd) bd.classList.remove('open'); });
+        });
+
+        // Modal 1: Create / Rename playlist
+        $('form-pl').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = $('input-pl-name').value.trim();
+          if (!name) return;
+          if (state.editingPlaylistId) {
+            const pl = state.userPlaylists.find(x => x.id === state.editingPlaylistId);
+            if (pl) pl.name = name;
+          } else {
+            state.userPlaylists.push({ id: 'pl_' + Date.now(), name, tracks: [] });
+          }
+          saveStorage();
+          renderDesktop();
+          renderSidebar();
+          renderRightPanel();
+          closeModal('modal-pl');
+          toast(state.editingPlaylistId ? 'Spellista omdöpt' : `Skapade "${name}"`);
+        });
+
+        // Modal 2: Inline create playlist & save track
+        $('form-inline-pl').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = $('input-inline-pl').value.trim();
+          if (!name || !state.trackToSave) return;
+          const pl = { id: 'pl_' + Date.now(), name, tracks: [state.trackToSave] };
+          state.userPlaylists.push(pl);
+          saveStorage();
+          renderDesktop();
+          renderSidebar();
+          closeModal('modal-pick-pl');
+          toast(`Skapade "${name}" och sparade spåret`);
+        });
+
+        // Modal 3: CSV dropzone & file input
+        const dz = $('csv-dropzone');
+        const csvFile = $('csv-file-input');
+        dz.addEventListener('click', () => csvFile.click());
+        dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+        dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+        dz.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dz.classList.remove('dragover');
+          const file = e.dataTransfer.files[0];
+          if (file) readCsvFile(file);
+        });
+        csvFile.addEventListener('change', (e) => {
+          if (e.target.files[0]) readCsvFile(e.target.files[0]);
+          e.target.value = '';
+        });
+        $('btn-start-csv').addEventListener('click', runSpotifyCsvImport);
+
+        // Modal 4: Custom TV channel
+        $('form-tv-ch').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = $('tv-ch-name').value.trim();
+          const query = $('tv-ch-query').value.trim();
+          if (!name || !query) return;
+          const ch = { id: 'tv_' + Date.now(), name, query, tracks: [] };
+          state.customTv.push(ch);
+          saveStorage();
+          closeModal('modal-tv-ch');
+          e.target.reset();
+          openTvDirect(ch.id);
+          toast(`Lade till TV-kanal: ${name}`);
+        });
+
+        // Modal 5: Backup JSON
+        $('btn-export-json').addEventListener('click', () => {
+          const payload = { version: 4, playlists: state.userPlaylists, customTv: state.customTv };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'bombaos-backup.json';
+          a.click();
+          URL.revokeObjectURL(url);
+          toast('Exporterade bombaos-backup.json');
+        });
+        $('btn-import-json').addEventListener('click', () => $('json-file-input').click());
+        $('json-file-input').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const r = new FileReader();
+          r.onload = () => {
+            try {
+              const data = JSON.parse(r.result);
+              if (Array.isArray(data.playlists)) state.userPlaylists = data.playlists;
+              if (Array.isArray(data.customTv)) state.customTv = data.customTv;
+              saveStorage();
+              renderDesktop();
+              renderSidebar();
+              closeModal('modal-backup');
+              toast('Backup importerad!');
+            } catch (_) {
+              toast('Ogiltig JSON-fil.');
+            }
+          };
+          r.readAsText(file);
+          e.target.value = '';
+        });
+
+        // Keyboard shortcuts (NO global Ctrl+V!)
+        document.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            searchInp.focus();
+            searchInp.select();
+            return;
+          }
+          if (e.key === 'Escape') {
+            closeSearchDropdown();
+            document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+            return;
+          }
+          const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+          if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
+          else if (e.key === 'ArrowRight') playNext();
+          else if (e.key === 'ArrowLeft') playPrev();
+          else if (e.key.toLowerCase() === 'm') {
+            if (state.winOpen) minimizeMediaDeck();
+            else openMediaDeck();
+          }
+        });
+
+        window.addEventListener('resize', () => {
+          if (!state.winMaximized) layoutMediaDeck();
+        });
+      }
+
+      function readCsvFile(file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          $('csv-text').value = reader.result;
+          if (!$('csv-pl-name').value.trim()) {
+            $('csv-pl-name').value = file.name.replace(/\.csv$/i, '').replace(/[_-]+/g, ' ');
+          }
+          toast(`Laddade ${file.name}`);
+        };
+        reader.readAsText(file);
+      }
+
+      function init() {
+        loadStorage();
+        $('btn-fx').textContent = state.fxEnabled ? 'FX: PÅ' : 'FX: AV';
+        $('btn-autonext').classList.toggle('active', state.autoNext);
+
+        renderDesktop();
+        syncModeUI();
+        renderSidebar();
+        renderRightPanel();
+        layoutMediaDeck();
+        initDragging();
+        initEvents();
+        startAmbientCanvas();
+        loadExternalPlaylistsJson();
+
+        // Klocka (HH:MM)
+        const tickClock = () => {
+          $('clock').textContent = new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+        };
+        tickClock();
+        setInterval(tickClock, 10000);
+
+        // Live progress bar
+        setInterval(() => {
+          if (!state.ytPlayer || typeof state.ytPlayer.getCurrentTime !== 'function') return;
+          try {
+            const cur = state.ytPlayer.getCurrentTime() || 0;
+            const dur = state.ytPlayer.getDuration() || 0;
+            $('progress-fill').style.width = (dur > 0 ? Math.min(100, (cur / dur) * 100) : 0).toFixed(2) + '%';
+            $('np-time').textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+          } catch (_) {}
+        }, 400);
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>

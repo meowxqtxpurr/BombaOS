@@ -1,13 +1,13 @@
-// BombaOS v5.0 — BombaQuiz (Auto-Musikquiz + Klassiskt Quiz + Quiz Studio + JSON Export/Import)
+// BombaOS v5.1 — BombaQuiz (Async Auto-Musikquiz + 120-Question Classic/Mega Quiz + Live Timer + Studio)
 
 import { GENRES, LIBRARY } from "../core/data.js";
-import { state, saveState, esc, thumb, setAccent, emit } from "../core/store.js";
+import { state, saveState, esc, trackThumb, setAccent, emit } from "../core/store.js";
 import { openWindow, toggleTvFullscreen } from "../core/windows.js";
 import { playBlindClip, pausePlayback, exitBlindMode } from "../core/player.js";
 import { openModal, showToast } from "../core/modal.js";
 import { playCorrect, playWrong, playDrumroll, playFanfare, playBeep } from "../core/sound.js";
 
-let activeTab = "music"; // 'music' | 'classic' | 'studio'
+let activeTab = "classic"; // 'music' | 'classic' | 'studio'
 
 // Auto-Musikquiz state
 let mqSource = "all";
@@ -15,15 +15,20 @@ let mqDuration = 15;
 let mqPool = [];
 let mqCurrent = null;
 let mqRevealed = false;
+let mqLoading = false;
 let mqTimeLeft = 0;
 let mqTimerId = null;
 
-// Classic quiz state
-let cqIdx = 0;
+// Classic & Mega Quiz state
+let cqActiveQuiz = null; // { title, questions }
 let cqQIdx = 0;
 let cqRunning = false;
 let cqPicked = null;
 let cqScore = 0;
+let cqUseTimer = true;
+let cqTimeLeft = 20;
+let cqTimerId = null;
+let cqMegaCount = 15;
 
 // Studio state
 let studioQuizIdx = 0;
@@ -33,12 +38,11 @@ export function initQuizApp() {
   if (tvBtn) {
     tvBtn.onclick = () => toggleTvFullscreen("quiz", tvBtn);
   }
-
   document.getElementById("quizJsonInput").onchange = handleQuizImport;
   renderQuizApp();
 }
 
-export function openQuizApp(tab = "music") {
+export function openQuizApp(tab = "classic") {
   activeTab = tab;
   setAccent("gaming");
   openWindow("quiz");
@@ -50,14 +54,21 @@ function stopMusicQuizTimer() {
   mqTimerId = null;
 }
 
+function stopClassicTimer() {
+  clearInterval(cqTimerId);
+  cqTimerId = null;
+}
+
 function renderQuizApp() {
   const root = document.getElementById("quizWindowBody");
   if (!root) return;
 
+  const totalQ = state.quizzes.reduce((s, q) => s + q.questions.length, 0);
+
   root.innerHTML = `
     <div class="app-tabs">
-      <button class="app-tab ${activeTab === "music" ? "active" : ""}" data-qtab="music">🎵 Auto-Musikquiz</button>
-      <button class="app-tab ${activeTab === "classic" ? "active" : ""}" data-qtab="classic">⚡ Spela Quiz</button>
+      <button class="app-tab ${activeTab === "music" ? "active" : ""}" data-qtab="music">🎵 Auto-Musikquiz (${LIBRARY.length} låtar)</button>
+      <button class="app-tab ${activeTab === "classic" ? "active" : ""}" data-qtab="classic">⚡ Spela Quiz (${totalQ} frågor)</button>
       <button class="app-tab ${activeTab === "studio" ? "active" : ""}" data-qtab="studio">🛠 Quiz Studio (Skapa eget)</button>
     </div>
     <div id="quizTabContent"></div>
@@ -66,6 +77,7 @@ function renderQuizApp() {
   root.querySelectorAll("[data-qtab]").forEach(btn => {
     btn.onclick = () => {
       stopMusicQuizTimer();
+      stopClassicTimer();
       activeTab = btn.dataset.qtab;
       renderQuizApp();
     };
@@ -91,7 +103,10 @@ function renderAutoMusicQuiz() {
 
   const sourceOptions = [
     `<option value="all" ${mqSource === "all" ? "selected" : ""}>Hela biblioteket (${LIBRARY.length} låtar)</option>`,
-    ...GENRES.map(g => `<option value="${esc(g.id)}" ${mqSource === g.id ? "selected" : ""}>Genre: ${esc(g.name)}</option>`),
+    ...GENRES.map(g => {
+      const c = LIBRARY.filter(t => t.genre === g.id).length;
+      return `<option value="${esc(g.id)}" ${mqSource === g.id ? "selected" : ""}>Genre: ${esc(g.name)} (${c})</option>`;
+    }),
     ...state.playlists.map((pl, i) => `<option value="pl:${i}" ${mqSource === `pl:${i}` ? "selected" : ""}>Spellista: ${esc(pl.name)} (${pl.tracks.length})</option>`)
   ].join("");
 
@@ -99,23 +114,29 @@ function renderAutoMusicQuiz() {
     <div class="quiz-stage">
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <select class="field-select" id="mqSourceSel" style="width:auto;min-width:220px;">${sourceOptions}</select>
+          <select class="field-select" id="mqSourceSel" style="width:auto;min-width:240px;">${sourceOptions}</select>
           <select class="field-select" id="mqDurSel" style="width:auto;">
             <option value="10" ${mqDuration === 10 ? "selected" : ""}>10 sek klipp</option>
             <option value="15" ${mqDuration === 15 ? "selected" : ""}>15 sek klipp</option>
             <option value="25" ${mqDuration === 25 ? "selected" : ""}>25 sek klipp</option>
           </select>
         </div>
-        <button class="btn-primary" id="btnStartMqRound">▶ Ny hemlig låt</button>
+        <button class="btn-primary" id="btnStartMqRound" ${mqLoading ? "disabled" : ""}>${mqLoading ? "Laddar…" : "▶ Ny hemlig låt"}</button>
       </div>
 
       <div class="blind-music-box">
         ${
-          !mqCurrent
+          mqLoading
+            ? `
+            <div class="quiz-timer-ring">…</div>
+            <div class="display" style="font-size:24px;font-weight:700;">Hämtar hemlig låt…</div>
+            <p class="hero-sub">Kör dolda ljudmotorn — gör er redo att gissa!</p>
+          `
+            : !mqCurrent
             ? `
             <div class="quiz-timer-ring">♪</div>
             <div class="display" style="font-size:26px;font-weight:700;">Gissa låten &amp; artisten!</div>
-            <p class="hero-sub" style="max-width:480px;">BombaOS spelar en slumpad låt från ditt bibliotek helt dolt i bakgrunden. Ingen video eller titel visas förrän du trycker <strong>Avslöja facit</strong>.</p>
+            <p class="hero-sub" style="max-width:520px;">BombaOS drar en slumpad låt från dina ${LIBRARY.length} låtar eller valfri importerad spellista och spelar ljudet helt dolt bakom skärmen.</p>
           `
             : !mqRevealed
             ? `
@@ -129,15 +150,13 @@ function renderAutoMusicQuiz() {
             </div>
           `
             : `
-            <img src="${thumb(mqCurrent.id)}" alt="" style="width:220px;border-radius:14px;border:1px solid var(--border-strong);box-shadow:var(--shadow-card);" />
+            <img src="${trackThumb(mqCurrent)}" alt="" style="width:220px;border-radius:14px;border:1px solid var(--border-strong);box-shadow:var(--shadow-card);" />
             <div class="mono" style="font-size:11px;color:#c4b5fd;letter-spacing:0.12em;">FACIT</div>
             <div class="display" style="font-size:32px;font-weight:700;">${esc(mqCurrent.title)}</div>
             <div style="font-size:18px;color:var(--muted);">${esc(mqCurrent.artist || mqCurrent.channel || "")}</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px;">
               ${state.teams
-                .map(
-                  (t, i) => `<button class="pill-btn" data-mq-pt="${i}">+1p till ${esc(t.name)} (${t.score})</button>`
-                )
+                .map((t, i) => `<button class="pill-btn" data-mq-pt="${i}">+1p till ${esc(t.name)} (${t.score})</button>`)
                 .join("")}
             </div>
             <div style="display:flex;gap:10px;margin-top:8px;">
@@ -158,7 +177,7 @@ function renderAutoMusicQuiz() {
     mqDuration = Number(e.target.value);
   };
 
-  const startRound = () => {
+  const startRound = async () => {
     stopMusicQuizTimer();
     if (!mqPool.length) {
       mqPool = getMusicQuizPool(mqSource).sort(() => Math.random() - 0.5);
@@ -167,15 +186,25 @@ function renderAutoMusicQuiz() {
       showToast("Vald lista har inga låtar.");
       return;
     }
+
     mqCurrent = mqPool.pop();
     mqRevealed = false;
+    mqLoading = true;
     mqTimeLeft = mqDuration;
-
-    // Start playing hidden clip around 20-45s in so it hits chorus/groove quickly
-    const startSec = 18 + Math.floor(Math.random() * 24);
-    playBlindClip(mqCurrent, startSec);
     renderAutoMusicQuiz();
 
+    const startSec = 18 + Math.floor(Math.random() * 24);
+    const ok = await playBlindClip(mqCurrent, startSec);
+    mqLoading = false;
+
+    if (!ok) {
+      mqCurrent = null;
+      showToast("Kunde inte ladda hemlig låt (kontrollera /api/search).");
+      renderAutoMusicQuiz();
+      return;
+    }
+
+    renderAutoMusicQuiz();
     mqTimerId = setInterval(() => {
       mqTimeLeft -= 1;
       const ring = document.getElementById("mqTimerRing");
@@ -236,25 +265,67 @@ function renderAutoMusicQuiz() {
   });
 }
 
-/* ================= 2. KLASSISKT QUIZ ================= */
+/* ================= 2. KLASSISKT QUIZ & SLUMPAT MEGA-QUIZ ================= */
+function startClassicQuestionTimer(seconds) {
+  stopClassicTimer();
+  if (!cqUseTimer) return;
+  cqTimeLeft = seconds || 20;
+  cqTimerId = setInterval(() => {
+    cqTimeLeft -= 1;
+    const el = document.getElementById("cqTimerVal");
+    if (el) el.textContent = `${Math.max(0, cqTimeLeft)}s`;
+    if (cqTimeLeft <= 3 && cqTimeLeft > 0) playBeep(false);
+    if (cqTimeLeft <= 0) {
+      stopClassicTimer();
+      playWrong();
+      cqPicked = -1; // Time up — reveal answer
+      renderClassicQuiz();
+    }
+  }, 1000);
+}
+
 function renderClassicQuiz() {
   const box = document.getElementById("quizTabContent");
-  const quiz = state.quizzes[cqIdx] || state.quizzes[0];
+  const totalQ = state.quizzes.reduce((s, q) => s + q.questions.length, 0);
 
-  if (!cqRunning) {
+  if (!cqRunning || !cqActiveQuiz) {
     box.innerHTML = `
       <div class="quiz-stage">
-        <div class="section-kicker">Välj ett quiz att köra på skärmen</div>
+        <!-- MEGA-QUIZ LAUNCHER -->
+        <div class="glass-panel" style="border-color:rgba(139,92,246,0.45);background:linear-gradient(135deg, rgba(139,92,246,0.16), rgba(14,16,22,0.9));">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+            <div>
+              <div class="section-kicker" style="color:#c4b5fd;">⚡ Slumpat Mega-Quiz</div>
+              <div class="display" style="font-size:22px;font-weight:700;margin-top:4px;">Blanda fritt ur alla ${totalQ} frågor</div>
+              <div class="hero-sub">Perfekt för en helkväll — varje runda drar en unik mix från alla ${state.quizzes.length} kategorier.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select class="field-select" id="cqMegaLen" style="width:auto;">
+                <option value="10" ${cqMegaCount === 10 ? "selected" : ""}>10 frågor</option>
+                <option value="15" ${cqMegaCount === 15 ? "selected" : ""}>15 frågor</option>
+                <option value="25" ${cqMegaCount === 25 ? "selected" : ""}>25 frågor</option>
+                <option value="40" ${cqMegaCount === 40 ? "selected" : ""}>40 frågor</option>
+              </select>
+              <button class="pill-btn" id="btnToggleCqTimer">Timer: ${cqUseTimer ? "PÅ (20s)" : "AV"}</button>
+              <button class="btn-primary" id="btnStartMega">▶ Starta Mega-Quiz</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-kicker">Eller välj ett tema (${state.quizzes.length} quiz • ${totalQ} frågor)</div>
         <div class="grid-2">
           ${state.quizzes
             .map(
               (qz, i) => `
-              <div class="glass-panel" style="gap:12px;">
-                <div class="display" style="font-size:20px;font-weight:700;">${esc(qz.title)}</div>
-                <div class="hero-sub">${esc(qz.desc || "Eget quiz")}</div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
+              <div class="glass-panel" style="gap:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <span class="mono muted-xs" style="color:#c4b5fd;">${esc(qz.category || "Tema")}</span>
                   <span class="mono muted-xs">${qz.questions.length} frågor</span>
-                  <button class="btn-primary" data-play-qz="${i}">▶ Starta quiz</button>
+                </div>
+                <div class="display" style="font-size:19px;font-weight:700;">${esc(qz.title)}</div>
+                <div class="hero-sub" style="font-size:12.5px;">${esc(qz.desc || "Eget quiz")}</div>
+                <div style="display:flex;justify-content:flex-end;margin-top:auto;">
+                  <button class="btn-primary" data-play-qz="${i}">▶ Spela</button>
                 </div>
               </div>`
             )
@@ -262,47 +333,84 @@ function renderClassicQuiz() {
         </div>
       </div>
     `;
+
+    document.getElementById("cqMegaLen").onchange = (e) => {
+      cqMegaCount = Number(e.target.value);
+    };
+    document.getElementById("btnToggleCqTimer").onclick = () => {
+      cqUseTimer = !cqUseTimer;
+      renderClassicQuiz();
+    };
+    document.getElementById("btnStartMega").onclick = () => {
+      const pool = state.quizzes.flatMap(q => q.questions.map(item => ({ ...item, cat: q.category || q.title })));
+      const picked = pool.sort(() => Math.random() - 0.5).slice(0, Math.min(cqMegaCount, pool.length));
+      cqActiveQuiz = { title: `Mega-Quiz (${picked.length} frågor)`, questions: picked };
+      cqQIdx = 0;
+      cqScore = 0;
+      cqPicked = null;
+      cqRunning = true;
+      renderClassicQuiz();
+      startClassicQuestionTimer(picked[0]?.seconds || 20);
+    };
+
     box.querySelectorAll("[data-play-qz]").forEach(btn => {
       btn.onclick = () => {
-        cqIdx = Number(btn.dataset.playQz);
+        const qz = state.quizzes[Number(btn.dataset.playQz)];
+        if (!qz || !qz.questions.length) return showToast("Detta quiz har inga frågor än.");
+        cqActiveQuiz = {
+          title: qz.title,
+          questions: [...qz.questions].sort(() => Math.random() - 0.5)
+        };
         cqQIdx = 0;
         cqScore = 0;
         cqPicked = null;
         cqRunning = true;
         renderClassicQuiz();
+        startClassicQuestionTimer(cqActiveQuiz.questions[0]?.seconds || 20);
       };
     });
     return;
   }
 
-  if (cqQIdx >= quiz.questions.length) {
+  if (cqQIdx >= cqActiveQuiz.questions.length) {
+    stopClassicTimer();
     playFanfare();
     box.innerHTML = `
       <div class="quiz-stage">
         <div class="blind-music-box">
           <div class="mono" style="color:#c4b5fd;">QUIZ AVSLUTAT</div>
-          <div class="display" style="font-size:36px;font-weight:700;">${cqScore} / ${quiz.questions.length} rätt!</div>
-          <p class="hero-sub">${esc(quiz.title)}</p>
-          <div style="display:flex;gap:10px;">
+          <div class="display" style="font-size:38px;font-weight:700;">${cqScore} / ${cqActiveQuiz.questions.length} rätt!</div>
+          <p class="hero-sub">${esc(cqActiveQuiz.title)}</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
             <button class="btn-primary" id="btnRestartCq">↻ Spela igen</button>
-            <button class="btn-ghost" id="btnBackCq">Tillbaka till quizlistan</button>
+            <button class="btn-ghost" id="btnBackCq">Tillbaka till alla quiz</button>
           </div>
         </div>
       </div>
     `;
-    document.getElementById("btnRestartCq").onclick = () => { cqQIdx = 0; cqScore = 0; cqPicked = null; renderClassicQuiz(); };
+    document.getElementById("btnRestartCq").onclick = () => {
+      cqQIdx = 0;
+      cqScore = 0;
+      cqPicked = null;
+      cqActiveQuiz.questions.sort(() => Math.random() - 0.5);
+      renderClassicQuiz();
+      startClassicQuestionTimer(cqActiveQuiz.questions[0]?.seconds || 20);
+    };
     document.getElementById("btnBackCq").onclick = () => { cqRunning = false; renderClassicQuiz(); };
     return;
   }
 
-  const item = quiz.questions[cqQIdx];
+  const item = cqActiveQuiz.questions[cqQIdx];
   const letters = ["A", "B", "C", "D"];
 
   box.innerHTML = `
     <div class="quiz-stage">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span class="mono" style="color:#c4b5fd;">${esc(quiz.title)} • FRÅGA ${cqQIdx + 1} / ${quiz.questions.length}</span>
-        <button class="pill-btn sm" id="btnExitCq">Avsluta</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="mono" style="color:#c4b5fd;">${esc(cqActiveQuiz.title)} • FRÅGA ${cqQIdx + 1} / ${cqActiveQuiz.questions.length}${item.cat ? " • " + esc(item.cat) : ""}</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          ${cqUseTimer ? `<span class="pill-btn sm mono" id="cqTimerVal" style="border-color:rgba(139,92,246,0.5);color:#ede9fe;">⏱ ${cqPicked === null ? cqTimeLeft + "s" : "KLAR"}</span>` : ""}
+          <button class="pill-btn sm" id="btnExitCq">Avsluta</button>
+        </div>
       </div>
 
       <div class="blind-music-box" style="align-items:stretch;text-align:left;">
@@ -325,7 +433,12 @@ function renderClassicQuiz() {
         </div>
         ${
           cqPicked !== null
-            ? `<div style="display:flex;justify-content:flex-end;margin-top:6px;">
+            ? `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:8px;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${state.teams
+                    .map((t, i) => `<button class="pill-btn sm" data-cq-pt="${i}">+1p ${esc(t.name)} (${t.score})</button>`)
+                    .join("")}
+                </div>
                 <button class="btn-primary" id="btnNextCqQ">Nästa fråga →</button>
                </div>`
             : ""
@@ -334,10 +447,15 @@ function renderClassicQuiz() {
     </div>
   `;
 
-  document.getElementById("btnExitCq").onclick = () => { cqRunning = false; renderClassicQuiz(); };
+  document.getElementById("btnExitCq").onclick = () => {
+    stopClassicTimer();
+    cqRunning = false;
+    renderClassicQuiz();
+  };
 
   box.querySelectorAll("[data-cq-opt]").forEach(btn => {
     btn.onclick = () => {
+      stopClassicTimer();
       cqPicked = Number(btn.dataset.cqOpt);
       if (cqPicked === item.answer) {
         cqScore += 1;
@@ -349,12 +467,28 @@ function renderClassicQuiz() {
     };
   });
 
+  box.querySelectorAll("[data-cq-pt]").forEach(btn => {
+    btn.onclick = () => {
+      const idx = Number(btn.dataset.cqPt);
+      if (state.teams[idx]) {
+        state.teams[idx].score += 1;
+        saveState();
+        playCorrect();
+        emit("teams:change");
+        renderClassicQuiz();
+      }
+    };
+  });
+
   const nextQ = document.getElementById("btnNextCqQ");
   if (nextQ) {
     nextQ.onclick = () => {
       cqQIdx += 1;
       cqPicked = null;
       renderClassicQuiz();
+      if (cqQIdx < cqActiveQuiz.questions.length) {
+        startClassicQuestionTimer(cqActiveQuiz.questions[cqQIdx]?.seconds || 20);
+      }
     };
   }
 }
@@ -407,7 +541,7 @@ function renderQuizStudio() {
         </form>
       </div>
 
-      <div class="glass-panel" style="max-height:400px;overflow-y:auto;">
+      <div class="glass-panel" style="max-height:420px;overflow-y:auto;">
         <div class="section-kicker">Frågor i detta quiz (${qz.questions.length})</div>
         ${
           qz.questions.length
@@ -467,11 +601,18 @@ function renderQuizStudio() {
       submitLabel: "Skapa quiz",
       fields: [
         { name: "title", label: "Quiz-titel", placeholder: "t.ex. Fredagsfesten Special" },
+        { name: "category", label: "Kategori", placeholder: "t.ex. Gänget" },
         { name: "desc", label: "Kort beskrivning", placeholder: "t.ex. 10 frågor om gänget & 90-talet" }
       ],
-      onSubmit: ({ title, desc }) => {
+      onSubmit: ({ title, category, desc }) => {
         if (!title) return;
-        state.quizzes.push({ id: "qz_" + Date.now(), title, desc: desc || "Eget BombaQuiz", questions: [] });
+        state.quizzes.push({
+          id: "qz_" + Date.now(),
+          title,
+          category: category || "Eget",
+          desc: desc || "Eget BombaQuiz",
+          questions: []
+        });
         studioQuizIdx = state.quizzes.length - 1;
         saveState();
         renderQuizStudio();
@@ -503,6 +644,7 @@ async function handleQuizImport(e) {
     state.quizzes.push({
       id: "qz_" + Date.now(),
       title: String(data.title),
+      category: String(data.category || "Importerat"),
       desc: String(data.desc || "Importerat quiz"),
       questions: data.questions
     });

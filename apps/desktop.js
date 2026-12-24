@@ -1,7 +1,7 @@
-// BombaOS v5.0 — Multi-Workspace Desktop (Musik / Svensk TV / Party Deck)
+// BombaOS v5.1 — Multi-Workspace Desktop (10 Genres, Mood Filters, 350 Songs, TV & Expanded Party Deck)
 
-import { GENRES, LIBRARY } from "../core/data.js";
-import { state, saveState, on, esc, thumb, setAccent } from "../core/store.js";
+import { MOODS, GENRES, LIBRARY } from "../core/data.js";
+import { state, saveState, on, esc, trackThumb, setAccent } from "../core/store.js";
 import { playTrackList, exitPip } from "../core/player.js";
 import { openWindow } from "../core/windows.js";
 import { openTvChannel, getChannelSchedule, openAddChannelModal } from "./tv.js";
@@ -16,7 +16,6 @@ export function initDesktop() {
   on("playlists:change", renderDesktop);
   on("channels:change", renderDesktop);
 
-  // Mouse spotlight tracking on art-cards via event delegation
   document.getElementById("desktop").addEventListener("mousemove", (e) => {
     const card = e.target.closest(".art-card");
     if (!card) return;
@@ -43,7 +42,7 @@ export function switchWorkspace(ws) {
 
 export function shuffleAll() {
   const shuffled = [...LIBRARY].sort(() => Math.random() - 0.5);
-  playTrackList(shuffled, 0, "Slumpad mix", "music");
+  playTrackList(shuffled, 0, `Slumpad mix (${LIBRARY.length})`, "music");
 }
 
 function updateVinylSpin(playing) {
@@ -64,7 +63,14 @@ export function renderDesktop() {
 function renderMusicWorkspace(root) {
   const hero = state.activeTrack || LIBRARY[0];
   const heroGenre = GENRES.find(g => g.id === hero.genre);
-  const heroCover = heroGenre ? heroGenre.cover : thumb(hero.id);
+  const heroCover = heroGenre ? heroGenre.cover : trackThumb(hero);
+
+  const visibleGenres = state.moodFilter === "all"
+    ? GENRES
+    : GENRES.filter(g => g.mood === state.moodFilter);
+
+  const totalCards = state.partyDecks.reduce((sum, d) => sum + d.cards.length, 0);
+  const totalQuestions = state.quizzes.reduce((sum, q) => sum + q.questions.length, 0);
 
   root.innerHTML = `
     <!-- BENTO HERO -->
@@ -73,15 +79,15 @@ function renderMusicWorkspace(root) {
         <div class="hero-bg" style="background-image:url('${heroCover}')"></div>
         <div class="hero-scrim"></div>
         <div class="hero-vinyl ${state.isPlaying ? "spinning" : ""}" id="heroVinyl">
-          <img src="${thumb(hero.id)}" alt="" />
+          <img src="${trackThumb(hero)}" alt="" />
         </div>
         <div class="hero-content">
-          <span class="hero-badge">${state.isPlaying ? "● SPELAR NU" : "★ REDO ATT SPELA"}</span>
+          <span class="hero-badge">${state.isPlaying ? "● SPELAR NU" : `★ ${LIBRARY.length} LÅTAR • ${GENRES.length} GENRER`}</span>
           <h1 class="hero-title">${esc(hero.artist || hero.channel || "BombaOS")} — ${esc(hero.title)}</h1>
-          <p class="hero-sub">${esc(state.activeTitle || "Direktuppspelning via YouTube")} • Hi-Fi ljudmotor med PiP, spelkö &amp; Ambilight</p>
+          <p class="hero-sub">${esc(state.activeTitle || "Direktuppspelning via YouTube")} • Allt från Dalibomba till Alice In Chains, Synth, Svenskt &amp; Gaming</p>
           <div class="hero-actions">
             <button class="btn-primary" id="heroPlayBtn">▶ Spela nu</button>
-            <button class="btn-ghost" id="heroShuffleBtn">⚡ Slumpa allt</button>
+            <button class="btn-ghost" id="heroShuffleBtn">⚡ Slumpa ${LIBRARY.length} låtar</button>
             <button class="btn-ghost" id="heroOpenDeckBtn">Öppna MediaDeck</button>
           </div>
         </div>
@@ -100,7 +106,7 @@ function renderMusicWorkspace(root) {
                   .map(
                     (t, i) => `
                   <div class="recent-item" data-recent="${i}">
-                    <img src="${thumb(t.id)}" alt="" loading="lazy" />
+                    <img src="${trackThumb(t)}" alt="" loading="lazy" />
                     <div style="min-width:0;">
                       <div class="recent-item-title">${esc(t.title)}</div>
                       <div class="recent-item-sub">${esc(t.artist || t.channel || "")}</div>
@@ -115,28 +121,40 @@ function renderMusicWorkspace(root) {
       </div>
     </section>
 
-    <!-- GENRER -->
+    <!-- GENRER & STÄMNINGAR -->
     <section>
-      <div class="section-head">
-        <span class="section-kicker">Musikbibliotek</span>
-        <button class="pill-btn" id="btnShuffleAll">⚡ Slumpa allt</button>
+      <div class="section-head" style="flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span class="section-kicker">Musikbibliotek • ${LIBRARY.length} låtar</span>
+          <div class="mood-pills">
+            ${MOODS.map(
+              m => `<button class="mood-pill ${state.moodFilter === m.id ? "active" : ""}" data-mood="${esc(m.id)}">${esc(m.label)}</button>`
+            ).join("")}
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="pill-btn" id="btnOpenAllLib">♪ Visa alla ${LIBRARY.length}</button>
+          <button class="pill-btn" id="btnShuffleAll">⚡ Slumpa allt</button>
+        </div>
       </div>
       <div class="grid-4">
-        ${GENRES.map(g => {
-          const count = LIBRARY.filter(t => t.genre === g.id).length;
-          return `
-            <article class="art-card" style="--card-accent:${g.color}" data-genre="${esc(g.id)}">
-              <div class="art-bg" style="background-image:url('${g.cover}')"></div>
-              <div class="art-scrim"></div>
-              <div class="art-content">
-                <div class="art-top">
-                  <h2 class="art-title">${esc(g.name)}</h2>
-                  <span class="art-count">${count}</span>
+        ${visibleGenres
+          .map(g => {
+            const count = LIBRARY.filter(t => t.genre === g.id).length;
+            return `
+              <article class="art-card" style="--card-accent:${g.color}" data-genre="${esc(g.id)}">
+                <div class="art-bg" style="background-image:url('${g.cover}')"></div>
+                <div class="art-scrim"></div>
+                <div class="art-content">
+                  <div class="art-top">
+                    <h2 class="art-title">${esc(g.name)}</h2>
+                    <span class="art-count">${count}</span>
+                  </div>
+                  <p class="art-sub">${esc(g.sub)}</p>
                 </div>
-                <p class="art-sub">${esc(g.sub)}</p>
-              </div>
-            </article>`;
-        }).join("")}
+              </article>`;
+          })
+          .join("")}
       </div>
     </section>
 
@@ -146,13 +164,13 @@ function renderMusicWorkspace(root) {
         <span class="section-kicker">Mina spellistor</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="pill-btn" id="btnNewPlaylist">+ Ny spellista</button>
-          <button class="pill-btn" id="btnImportCsv">Importera Spotify CSV</button>
+          <button class="pill-btn" id="btnImportCsv">Importera Spotify CSV (obegränsat)</button>
         </div>
       </div>
       <div class="playlist-dock">
         ${
           state.playlists.length === 0
-            ? `<span class="pl-empty">Inga egna spellistor ännu — skapa en ny eller importera från Spotify CSV.</span>`
+            ? `<span class="pl-empty">Inga egna spellistor ännu — skapa en ny eller importera en 250-låtars CSV direkt.</span>`
             : state.playlists
                 .map(
                   (pl, idx) => `
@@ -191,25 +209,25 @@ function renderMusicWorkspace(root) {
           <div class="art-content">
             <div class="art-top">
               <h2 class="art-title">Party Deck &amp; BombaQuiz</h2>
-              <span class="art-count">SOFFA &amp; TV</span>
+              <span class="art-count">${totalCards} KORT • ${totalQuestions} FRÅGOR</span>
             </div>
-            <p class="art-sub">BombaWheel lyckohjul, 3D-kortlek, Auto-Musikquiz, Quiz Studio &amp; Soundboard.</p>
+            <p class="art-sub">7 lyckohjul, 8 festkortlekar (inkl. 5 Sekunder &amp; Med Andra Ord) + 8 quiz &amp; Auto-Musikquiz.</p>
           </div>
         </article>
       </div>
     </section>
   `;
 
-  // Wire events
   document.getElementById("heroPlayBtn").onclick = () => {
     const t = state.activeTrack || LIBRARY[0];
     const genreTracks = t.genre ? LIBRARY.filter(x => x.genre === t.genre) : [t];
-    const startIdx = Math.max(0, genreTracks.findIndex(x => x.id === t.id));
+    const startIdx = Math.max(0, genreTracks.findIndex(x => x.title === t.title && x.artist === t.artist));
     const gObj = GENRES.find(g => g.id === t.genre);
     playTrackList(genreTracks, startIdx, gObj ? gObj.name : state.activeTitle, "music");
   };
   document.getElementById("heroShuffleBtn").onclick = shuffleAll;
   document.getElementById("btnShuffleAll").onclick = shuffleAll;
+  document.getElementById("btnOpenAllLib").onclick = () => playTrackList(LIBRARY, 0, "Hela biblioteket", "music");
   document.getElementById("heroOpenDeckBtn").onclick = () => {
     if (state.isPip) exitPip();
     else openWindow("mediadeck");
@@ -219,6 +237,13 @@ function renderMusicWorkspace(root) {
     saveState();
     renderDesktop();
   };
+
+  root.querySelectorAll("[data-mood]").forEach(btn => {
+    btn.onclick = () => {
+      state.moodFilter = btn.dataset.mood;
+      renderDesktop();
+    };
+  });
 
   root.querySelectorAll("[data-recent]").forEach(el => {
     el.onclick = () => playTrackList(state.recent, Number(el.dataset.recent), "Senast spelat", "music");
@@ -326,18 +351,22 @@ function renderTvWorkspace(root) {
 
 /* ================= WORKSPACE 3: PARTY DECK ================= */
 function renderPartyWorkspace(root) {
+  const totalCards = state.partyDecks.reduce((sum, d) => sum + d.cards.length, 0);
+  const totalQuestions = state.quizzes.reduce((sum, q) => sum + q.questions.length, 0);
+
   root.innerHTML = `
     <section class="hero-card" style="min-height:230px;">
       <div class="hero-bg" style="background-image:url('./assets/card-party.webp')"></div>
       <div class="hero-scrim"></div>
       <div class="hero-content">
-        <span class="hero-badge">✦ PARTY DECK • BYGGT FÖR TV &amp; SOFFA</span>
+        <span class="hero-badge">✦ PARTY DECK • ${totalCards} FESTKORT • ${totalQuestions} QUIZFRÅGOR</span>
         <h1 class="hero-title">Festspel, Musikquiz &amp; Lyckohjul</h1>
-        <p class="hero-sub">Kör musiken i bakgrunden eller i PiP-hörnet samtidigt som rummet spelar BombaWheel, Kortleken eller Auto-Musikquiz på stor skärm.</p>
+        <p class="hero-sub">Kör musiken i bakgrunden eller i PiP-hörnet samtidigt som rummet spelar BombaWheel, 8 olika festkortlekar eller 120+ quizfrågor på stor skärm.</p>
         <div class="hero-actions">
           <button class="btn-primary" id="btnLaunchWheel">🎡 Starta BombaWheel</button>
+          <button class="btn-ghost" id="btnLaunchCards">🃏 Kortleken (${totalCards} kort)</button>
+          <button class="btn-ghost" id="btnLaunchMegaQuiz">⚡ Quiz (${totalQuestions} frågor)</button>
           <button class="btn-ghost" id="btnLaunchMusicQuiz">🎵 Auto-Musikquiz</button>
-          <button class="btn-ghost" id="btnLaunchScore">🎛 Poängtavla &amp; Soundboard</button>
         </div>
       </div>
     </section>
@@ -355,7 +384,7 @@ function renderPartyWorkspace(root) {
               <h2 class="art-title">BombaWheel</h2>
               <span class="art-count">${state.wheelPresets.length} HJUL</span>
             </div>
-            <p class="art-sub">Fysikbaserat lyckohjul med klickljud, färdiga festteman &amp; helt redigerbara fält.</p>
+            <p class="art-sub">DJ-kaos, Utmaningar, Slumpa Musikstil, Fest-straff, Quiz-kategori &amp; egna hjul.</p>
           </div>
         </article>
 
@@ -365,9 +394,9 @@ function renderPartyWorkspace(root) {
           <div class="art-content">
             <div class="art-top">
               <h2 class="art-title">Kortleken</h2>
-              <span class="art-count">${state.partyDecks.length} LEKAR</span>
+              <span class="art-count">${state.partyDecks.length} LEKAR • ${totalCards}</span>
             </div>
-            <p class="art-sub">Jag har aldrig, Mest sannolikt, Sanning &amp; Konsekvens — plus egna kort &amp; lekar.</p>
+            <p class="art-sub">Jag har aldrig, Mest sannolikt, Pest eller Kolera, Het Debatt, 5 Sekunder! &amp; Med Andra Ord.</p>
           </div>
         </article>
 
@@ -377,9 +406,9 @@ function renderPartyWorkspace(root) {
           <div class="art-content">
             <div class="art-top">
               <h2 class="art-title">BombaQuiz</h2>
-              <span class="art-count">${state.quizzes.length} QUIZ</span>
+              <span class="art-count">${state.quizzes.length} QUIZ • ${totalQuestions}</span>
             </div>
-            <p class="art-sub">Auto-Musikquiz direkt ur dina spellistor + Quiz Studio med JSON export/import.</p>
+            <p class="art-sub">8 temakategorier, Slumpat Mega-Quiz, Auto-Musikquiz (350 låtar) &amp; Quiz Studio.</p>
           </div>
         </article>
 
@@ -399,8 +428,9 @@ function renderPartyWorkspace(root) {
   `;
 
   document.getElementById("btnLaunchWheel").onclick = () => openPartyDeck("wheel");
+  document.getElementById("btnLaunchCards").onclick = () => openPartyDeck("cards");
+  document.getElementById("btnLaunchMegaQuiz").onclick = () => openQuizApp("classic");
   document.getElementById("btnLaunchMusicQuiz").onclick = () => openQuizApp("music");
-  document.getElementById("btnLaunchScore").onclick = () => openWindow("scoreboard");
   document.getElementById("cardWheel").onclick = () => openPartyDeck("wheel");
   document.getElementById("cardKortlek").onclick = () => openPartyDeck("cards");
   document.getElementById("cardQuiz").onclick = () => openQuizApp("classic");
