@@ -1,7 +1,7 @@
 // BombaOS v5.1 — BombaQuiz (Async Auto-Musikquiz + 120-Question Classic/Mega Quiz + Live Timer + Studio)
 
 import { GENRES, LIBRARY } from "../core/data.js";
-import { state, saveState, esc, trackThumb, setAccent, emit } from "../core/store.js";
+import { state, saveState, esc, trackThumb, setAccent, emit, on } from "../core/store.js";
 import { openWindow, toggleTvFullscreen } from "../core/windows.js";
 import { playBlindClip, pausePlayback, exitBlindMode } from "../core/player.js";
 import { openModal, showToast } from "../core/modal.js";
@@ -28,10 +28,11 @@ let cqScore = 0;
 let cqUseTimer = true;
 let cqTimeLeft = 20;
 let cqTimerId = null;
-let cqMegaCount = 15;
+let cqMegaCount = 15; // number or 'all'
 
 // Studio state
-let studioQuizIdx = 0;
+let studioQuizIdx = -1; // -1 = Alla frågor across all quizzes
+let studioFilter = "";
 
 export function initQuizApp() {
   const tvBtn = document.getElementById("btnQuizTvMode");
@@ -39,6 +40,12 @@ export function initQuizApp() {
     tvBtn.onclick = () => toggleTvFullscreen("quiz", tvBtn);
   }
   document.getElementById("quizJsonInput").onchange = handleQuizImport;
+  on("data:sync", () => {
+    cqRunning = false;
+    cqActiveQuiz = null;
+    studioQuizIdx = -1;
+    renderQuizApp();
+  });
   renderQuizApp();
 }
 
@@ -305,8 +312,10 @@ function renderClassicQuiz() {
                 <option value="15" ${cqMegaCount === 15 ? "selected" : ""}>15 frågor</option>
                 <option value="25" ${cqMegaCount === 25 ? "selected" : ""}>25 frågor</option>
                 <option value="40" ${cqMegaCount === 40 ? "selected" : ""}>40 frågor</option>
+                <option value="all" ${cqMegaCount === "all" ? "selected" : ""}>Alla (${totalQ} frågor)</option>
               </select>
               <button class="pill-btn" id="btnToggleCqTimer">Timer: ${cqUseTimer ? "PÅ (20s)" : "AV"}</button>
+              <button class="pill-btn" id="btnBrowseAllQuestions">📋 Visa alla ${totalQ}</button>
               <button class="btn-primary" id="btnStartMega">▶ Starta Mega-Quiz</button>
             </div>
           </div>
@@ -335,15 +344,22 @@ function renderClassicQuiz() {
     `;
 
     document.getElementById("cqMegaLen").onchange = (e) => {
-      cqMegaCount = Number(e.target.value);
+      cqMegaCount = e.target.value === "all" ? "all" : Number(e.target.value);
     };
     document.getElementById("btnToggleCqTimer").onclick = () => {
       cqUseTimer = !cqUseTimer;
       renderClassicQuiz();
     };
+    document.getElementById("btnBrowseAllQuestions").onclick = () => {
+      studioQuizIdx = -1;
+      studioFilter = "";
+      activeTab = "studio";
+      renderQuizApp();
+    };
     document.getElementById("btnStartMega").onclick = () => {
       const pool = state.quizzes.flatMap(q => q.questions.map(item => ({ ...item, cat: q.category || q.title })));
-      const picked = pool.sort(() => Math.random() - 0.5).slice(0, Math.min(cqMegaCount, pool.length));
+      const targetLen = cqMegaCount === "all" ? pool.length : Math.min(cqMegaCount, pool.length);
+      const picked = pool.sort(() => Math.random() - 0.5).slice(0, targetLen);
       cqActiveQuiz = { title: `Mega-Quiz (${picked.length} frågor)`, questions: picked };
       cqQIdx = 0;
       cqScore = 0;
@@ -493,14 +509,39 @@ function renderClassicQuiz() {
   }
 }
 
-/* ================= 3. QUIZ STUDIO (SKAPA + JSON EXPORT/IMPORT) ================= */
+/* ================= 3. QUIZ STUDIO (SKAPA + VISA ALLA FRÅGOR + JSON EXPORT/IMPORT) ================= */
 function renderQuizStudio() {
   const box = document.getElementById("quizTabContent");
-  const qz = state.quizzes[studioQuizIdx] || state.quizzes[0];
+  const totalQ = state.quizzes.reduce((s, q) => s + q.questions.length, 0);
+  const showingAll = studioQuizIdx === -1;
+  const qz = showingAll ? state.quizzes[0] : (state.quizzes[studioQuizIdx] || state.quizzes[0]);
+
+  const rawRows = showingAll
+    ? state.quizzes.flatMap((q, qi) =>
+        q.questions.map((item, idx) => ({ item, idx, quizIdx: qi, quizTitle: q.title, cat: q.category || q.title }))
+      )
+    : (qz?.questions || []).map((item, idx) => ({
+        item,
+        idx,
+        quizIdx: studioQuizIdx,
+        quizTitle: qz.title,
+        cat: qz.category || qz.title
+      }));
+
+  const qLower = (studioFilter || "").trim().toLowerCase();
+  const filteredRows = qLower
+    ? rawRows.filter(
+        r =>
+          `${r.item.q} ${(r.item.options || []).join(" ")} ${r.quizTitle} ${r.cat}`.toLowerCase().includes(qLower)
+      )
+    : rawRows;
 
   box.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
       <div class="preset-chips">
+        <button class="pill-btn" data-st-qz="-1" style="${
+          showingAll ? "border-color:#8b5cf6;background:rgba(139,92,246,0.22);color:#ede9fe;" : ""
+        }">📋 Alla frågor (${totalQ})</button>
         ${state.quizzes
           .map(
             (q, i) => `
@@ -519,8 +560,15 @@ function renderQuizStudio() {
 
     <div class="studio-grid">
       <div class="glass-panel">
-        <div class="section-kicker">Lägg till fråga i "${esc(qz.title)}"</div>
+        <div class="section-kicker">${showingAll ? "Lägg till ny fråga" : `Lägg till fråga i "${esc(qz.title)}"`}</div>
         <form id="studioAddQForm" style="display:flex;flex-direction:column;gap:10px;">
+          ${
+            showingAll
+              ? `<select class="field-select" id="sqTargetQuiz">
+                  ${state.quizzes.map((q, i) => `<option value="${i}">${esc(q.title)} (${q.questions.length})</option>`).join("")}
+                </select>`
+              : ""
+          }
           <input class="field-input" id="sqText" placeholder="Skriv frågan här…" required />
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <input class="field-input" id="sqA" placeholder="Alternativ A" required />
@@ -541,27 +589,45 @@ function renderQuizStudio() {
         </form>
       </div>
 
-      <div class="glass-panel" style="max-height:420px;overflow-y:auto;">
-        <div class="section-kicker">Frågor i detta quiz (${qz.questions.length})</div>
+      <div class="glass-panel" style="max-height:60vh;overflow-y:auto;">
+        <div class="overview-toolbar" style="margin-bottom:8px;">
+          <div class="section-kicker">${showingAll ? `Alla quizfrågor (${filteredRows.length} / ${totalQ})` : `Frågor i detta quiz (${filteredRows.length} / ${qz.questions.length})`}</div>
+        </div>
+        <input class="overview-search" id="studioSearchInput" type="text" placeholder="Sök bland alla frågor, svar eller kategorier…" value="${esc(studioFilter)}" style="margin-bottom:8px;" />
         ${
-          qz.questions.length
-            ? qz.questions
+          filteredRows.length
+            ? filteredRows
                 .map(
-                  (item, idx) => `
-                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,0.04);">
+                  (row, displayIdx) => `
+                  <div class="quiz-question-row">
                     <div style="min-width:0;">
-                      <div style="font-size:12.5px;font-weight:700;">${idx + 1}. ${esc(item.q)}</div>
-                      <div class="muted-xs" style="color:#a7f3d0;">Rätt: ${esc(item.options[item.answer] || "")}</div>
+                      ${showingAll ? `<div class="mono muted-xs" style="color:#c4b5fd;margin-bottom:2px;">${esc(row.cat)} • ${esc(row.quizTitle)}</div>` : ""}
+                      <div style="font-size:12.5px;font-weight:700;">${displayIdx + 1}. ${esc(row.item.q)}</div>
+                      <div class="muted-xs" style="color:#a7f3d0;margin-top:2px;">Rätt: ${esc(row.item.options[row.item.answer] || "")}</div>
                     </div>
-                    <button class="icon-btn sm danger" data-del-sq="${idx}">✕</button>
+                    <button class="icon-btn sm danger" data-del-sq="${row.idx}" data-del-qz="${row.quizIdx}" title="Ta bort fråga">✕</button>
                   </div>`
                 )
                 .join("")
-            : `<div class="muted-xs">Inga frågor än — lägg till din första till vänster!</div>`
+            : `<div class="muted-xs">${qLower ? `Inga frågor matchar "${esc(studioFilter)}".` : "Inga frågor än — lägg till din första till vänster!"}</div>`
         }
       </div>
     </div>
   `;
+
+  const searchInput = document.getElementById("studioSearchInput");
+  if (searchInput) {
+    searchInput.addEventListener("input", (e) => {
+      studioFilter = e.target.value;
+      const pos = e.target.selectionStart;
+      renderQuizStudio();
+      const nextInput = document.getElementById("studioSearchInput");
+      if (nextInput) {
+        nextInput.focus();
+        nextInput.setSelectionRange(pos, pos);
+      }
+    });
+  }
 
   box.querySelectorAll("[data-st-qz]").forEach(btn => {
     btn.onclick = () => {
@@ -572,6 +638,8 @@ function renderQuizStudio() {
 
   document.getElementById("studioAddQForm").onsubmit = (e) => {
     e.preventDefault();
+    const targetIdx = showingAll ? Number(document.getElementById("sqTargetQuiz")?.value || 0) : studioQuizIdx;
+    const targetQuiz = state.quizzes[targetIdx] || state.quizzes[0];
     const q = document.getElementById("sqText").value.trim();
     const options = [
       document.getElementById("sqA").value.trim(),
@@ -581,17 +649,21 @@ function renderQuizStudio() {
     ];
     const answer = Number(document.getElementById("sqAns").value);
     if (!q || options.some(o => !o)) return;
-    qz.questions.push({ q, options, answer, seconds: 20 });
+    targetQuiz.questions.push({ q, options, answer, seconds: 20 });
     saveState();
-    renderQuizStudio();
-    showToast("La till frågan i quizet!");
+    emit("quizzes:change");
+    renderQuizApp();
+    showToast(`La till frågan i "${targetQuiz.title}"!`);
   };
 
   box.querySelectorAll("[data-del-sq]").forEach(btn => {
     btn.onclick = () => {
-      qz.questions.splice(Number(btn.dataset.delSq), 1);
+      const targetQuiz = state.quizzes[Number(btn.dataset.delQz)];
+      if (!targetQuiz) return;
+      targetQuiz.questions.splice(Number(btn.dataset.delSq), 1);
       saveState();
-      renderQuizStudio();
+      emit("quizzes:change");
+      renderQuizApp();
     };
   });
 
@@ -615,18 +687,23 @@ function renderQuizStudio() {
         });
         studioQuizIdx = state.quizzes.length - 1;
         saveState();
-        renderQuizStudio();
+        emit("quizzes:change");
+        renderQuizApp();
         showToast(`Skapade quizet "${title}"!`);
       }
     });
   };
 
   document.getElementById("btnExportQuiz").onclick = () => {
-    const blob = new Blob([JSON.stringify(qz, null, 2)], { type: "application/json" });
+    const payload = showingAll ? { title: "BombaOS Alla Quiz", quizzes: state.quizzes } : qz;
+    const fname = showingAll
+      ? "bombaquiz-alla.json"
+      : `${qz.title.toLowerCase().replace(/[^a-z0-9]+/gi, "-") || "bombaquiz"}.json`;
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${qz.title.toLowerCase().replace(/[^a-z0-9]+/gi, "-") || "bombaquiz"}.json`;
+    a.download = fname;
     a.click();
     URL.revokeObjectURL(url);
     showToast("Exporterade quiz som JSON-fil!");
@@ -650,7 +727,8 @@ async function handleQuizImport(e) {
     });
     studioQuizIdx = state.quizzes.length - 1;
     saveState();
-    renderQuizStudio();
+    emit("quizzes:change");
+    renderQuizApp();
     showToast(`Importerade "${data.title}" (${data.questions.length} frågor)!`);
   } catch (_) {
     showToast("Ogiltig JSON-fil för quiz.");

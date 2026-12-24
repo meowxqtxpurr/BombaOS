@@ -1,15 +1,58 @@
-// BombaOS v5.0 — System Bootstrapper, Smart Theme-Aware Canvas FX & Global Shortcuts
+// BombaOS v5.2 — System Bootstrapper, Data Sync/Settings Modal, Smart Theme-Aware Canvas FX & Global Shortcuts
 
-import { state, saveState, on } from "./core/store.js";
+import { state, saveState, on, getContentTotals, syncDefaultData, resetDefaultData } from "./core/store.js";
 import { initWindows, openWindow, toggleWindow, closeAllOverlaysAndWindows } from "./core/windows.js";
 import { initPlayer, playTrackList, enqueueTrack, togglePlayPause, toggleCinema, exitPip } from "./core/player.js";
-import { initSpotlight, openSpotlight, closeSpotlight, closeModal } from "./core/modal.js";
+import { initSpotlight, openSpotlight, closeSpotlight, openModal, closeModal, showToast } from "./core/modal.js";
 import { initDesktop, switchWorkspace, shuffleAll } from "./apps/desktop.js";
 import { initMediaDeck, openCreatePlaylistModal } from "./apps/mediadeck.js";
 import { openTvChannel } from "./apps/tv.js";
 import { initPartyDeck, openPartyDeck } from "./apps/party.js";
 import { initQuizApp, openQuizApp } from "./apps/quiz.js";
 import { initScoreboard } from "./apps/scoreboard.js";
+
+export function openSettingsModal() {
+  const totals = getContentTotals();
+  openModal({
+    title: "Inställningar & Standarddata",
+    desc: `Aktivt innehåll: ${totals.songs} låtar (${totals.genres} genrer) • ${totals.questions} quizfrågor (${totals.quizzes} quiz) • ${totals.cards} festkort (${totals.decks} lekar) • ${totals.wheels} lyckohjul.`,
+    submitLabel: "Utför åtgärd",
+    fields: [
+      {
+        name: "action",
+        label: "Välj dataåtgärd",
+        type: "select",
+        value: "merge",
+        options: [
+          {
+            value: "merge",
+            label: "Slå ihop standarddata med egna tillägg (rekommenderas)"
+          },
+          {
+            value: "reset_keep",
+            label: "Återställ standarddata (behåll egna spellistor & lag)"
+          },
+          {
+            value: "reset_all",
+            label: "Full fabriksåterställning (rensa även egna tillägg & cache)"
+          }
+        ]
+      }
+    ],
+    onSubmit: ({ action }) => {
+      if (action === "merge") {
+        const t = syncDefaultData();
+        showToast(`Slog ihop standarddata: ${t.songs} låtar, ${t.questions} quizfrågor, ${t.cards} festkort!`);
+      } else if (action === "reset_keep") {
+        const t = resetDefaultData(false);
+        showToast(`Återställde standarddata (${t.songs} låtar, ${t.questions} frågor, ${t.cards} kort).`);
+      } else if (action === "reset_all") {
+        const t = resetDefaultData(true);
+        showToast(`Full återställning klar (${t.songs} låtar, ${t.questions} frågor, ${t.cards} kort).`);
+      }
+    }
+  });
+}
 
 /* ================= BOOTSTRAP ================= */
 initWindows();
@@ -25,6 +68,7 @@ initSpotlight({
   openParty: () => openPartyDeck("wheel"),
   openQuiz: (tab) => openQuizApp(tab),
   openScoreboard: () => openWindow("scoreboard"),
+  openSettings: () => openSettingsModal(),
   switchWorkspace,
   createPlaylist: () => openCreatePlaylistModal(null),
   toggleCinema,
@@ -46,6 +90,7 @@ document.querySelectorAll(".ws-btn[data-ws]").forEach(btn => {
 });
 
 document.getElementById("btnScoreWidget").onclick = () => toggleWindow("scoreboard");
+document.getElementById("btnSettings").onclick = () => openSettingsModal();
 
 document.querySelectorAll(".dock-item[data-dock]").forEach(btn => {
   btn.onclick = () => {
@@ -61,7 +106,7 @@ document.querySelectorAll(".dock-item[data-dock]").forEach(btn => {
     } else if (target === "party") {
       openPartyDeck("wheel");
     } else if (target === "quiz") {
-      openQuizApp("music");
+      openQuizApp("classic");
     } else if (target === "scoreboard") {
       toggleWindow("scoreboard");
     } else if (target === "spotlight") {

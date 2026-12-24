@@ -1,7 +1,7 @@
 // BombaOS v5.1 — Toast, In-OS Glass Modals & Spotlight Command Palette (350+ Track Aware)
 
 import { LIBRARY } from "./data.js";
-import { state, esc, trackThumb, extractYouTubeId } from "./store.js";
+import { state, esc, trackThumb, extractYouTubeId, getContentTotals } from "./store.js";
 
 /* ================= TOAST ================= */
 export function showToast(msg) {
@@ -136,12 +136,14 @@ export function closeSpotlight() {
 }
 
 function getQuickCommands() {
+  const t = getContentTotals();
   return [
-    { kind: "cmd", icon: "⚡", title: `Slumpa all musik (${LIBRARY.length} låtar)`, sub: "Startar en slumpad mix ur hela biblioteket", run: () => spotCallbacks.shuffleAll?.() },
-    { kind: "cmd", icon: "✦", title: "Öppna Party Deck (7 Hjul & 8 Kortlekar)", sub: "BombaWheel, 5 Sekunder!, Pest eller Kolera & Med Andra Ord", run: () => spotCallbacks.openParty?.() },
-    { kind: "cmd", icon: "?", title: "Starta Auto-Musikquiz", sub: "Gissa låten från dina 10 genrer eller egna spellistor", run: () => spotCallbacks.openQuiz?.("music") },
-    { kind: "cmd", icon: "🏆", title: "Öppna Klassiskt Quiz (120 frågor)", sub: "8 teman eller slumpat Mega-Quiz", run: () => spotCallbacks.openQuiz?.("classic") },
+    { kind: "cmd", icon: "⚡", title: `Slumpa all musik (${t.songs} låtar)`, sub: `Startar en slumpad mix ur alla ${t.genres} genrer`, run: () => spotCallbacks.shuffleAll?.() },
+    { kind: "cmd", icon: "✦", title: `Öppna Party Deck (${t.wheels} Hjul & ${t.cards} Festkort)`, sub: `${t.decks} kortlekar inkl. 5 Sekunder!, Pest eller Kolera & Med Andra Ord`, run: () => spotCallbacks.openParty?.() },
+    { kind: "cmd", icon: "🏆", title: `Öppna BombaQuiz (${t.questions} frågor • ${t.quizzes} quiz)`, sub: "Temakategorier, slumpat Mega-Quiz & Quiz Studio", run: () => spotCallbacks.openQuiz?.("classic") },
+    { kind: "cmd", icon: "?", title: `Starta Auto-Musikquiz (${t.songs} låtar)`, sub: "Gissa låten från dina genrer eller egna spellistor", run: () => spotCallbacks.openQuiz?.("music") },
     { kind: "cmd", icon: "🎛", title: "Öppna Poängtavla & Soundboard", sub: "Lagpoäng, timer och ljudeffekter", run: () => spotCallbacks.openScoreboard?.() },
+    { kind: "cmd", icon: "⚙", title: "Inställningar & Standarddata (synka / återställ)", sub: "Slå ihop nya standardlåtar, quiz och festkort med egna tillägg", run: () => spotCallbacks.openSettings?.() },
     { kind: "cmd", icon: "▣", title: "Växla till Svensk TV-tuner", sub: "Nyhetsmorgon, Efter fem, TV4 & SVT", run: () => spotCallbacks.switchWorkspace?.("tv") },
     { kind: "cmd", icon: "+", title: "Skapa ny spellista", sub: "Spara egna låtfavoriter", run: () => spotCallbacks.createPlaylist?.() },
     { kind: "cmd", icon: "🎬", title: "Växla Cinema-läge i MediaDeck", sub: "Släck ner allt runt videon", run: () => spotCallbacks.toggleCinema?.() }
@@ -172,9 +174,9 @@ function handleSpotlightQuery(q) {
 
   const ql = q.toLowerCase();
   const cmdMatches = getQuickCommands().filter(c => (c.title + " " + c.sub).toLowerCase().includes(ql));
-  const localMatches = LIBRARY
-    .filter(t => `${t.title} ${t.artist} ${t.genre} ${t.album || ""}`.toLowerCase().includes(ql))
-    .slice(0, 12)
+  const allLocalMatches = LIBRARY.filter(t => `${t.title} ${t.artist} ${t.genre} ${t.album || ""}`.toLowerCase().includes(ql));
+  const localMatches = allLocalMatches
+    .slice(0, 40)
     .map(track => ({ kind: "track", track, queryLabel: `Sök: ${q}` }));
 
   const channelMatches = state.channels
@@ -184,7 +186,13 @@ function handleSpotlightQuery(q) {
   const groups = [];
   if (cmdMatches.length) groups.push({ label: "Kommandon", items: cmdMatches });
   if (channelMatches.length) groups.push({ label: "Svensk TV", items: channelMatches });
-  if (localMatches.length) groups.push({ label: `I ditt bibliotek (${LIBRARY.length} låtar)`, items: localMatches });
+  if (localMatches.length) {
+    const localLabel =
+      allLocalMatches.length > localMatches.length
+        ? `I ditt bibliotek (visar ${localMatches.length} av ${allLocalMatches.length} träffar)`
+        : `I ditt bibliotek (${allLocalMatches.length} av ${LIBRARY.length} låtar)`;
+    groups.push({ label: localLabel, items: localMatches });
+  }
 
   spotItems = groups.flatMap(g => g.items);
   renderSpotlightList(groups, true);

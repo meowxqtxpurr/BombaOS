@@ -58,12 +58,15 @@ export function initMediaDeck() {
     };
   });
 
-  // Inject inline search filter input above listPane once
+  // Inject inline search filter input + visible count above listPane once
   const listCol = document.querySelector(".list-column");
   if (listCol && !document.getElementById("deckListFilter")) {
     const filterBar = document.createElement("div");
     filterBar.className = "list-filter-bar";
-    filterBar.innerHTML = `<input id="deckListFilter" class="list-filter-input" type="text" placeholder="Filtrera låtar i listan…" autocomplete="off" />`;
+    filterBar.innerHTML = `
+      <input id="deckListFilter" class="list-filter-input" type="text" placeholder="Filtrera låtar i listan…" autocomplete="off" />
+      <span class="mono muted-xs list-filter-count" id="deckListCount"></span>
+    `;
     listCol.insertBefore(filterBar, document.getElementById("listPane"));
     document.getElementById("deckListFilter").addEventListener("input", (e) => {
       state.listFilter = e.target.value.trim().toLowerCase();
@@ -252,7 +255,10 @@ export function renderListPane() {
     tabTracks.innerHTML = `Spellista <span class="mono">${state.activeList.length}</span>`;
   }
 
+  const countEl = document.getElementById("deckListCount");
+
   if (state.listTab === "queue") {
+    if (countEl) countEl.textContent = `${state.queue.length} i kö`;
     if (!state.queue.length) {
       pane.innerHTML = `<div style="padding:18px 10px;font-size:12.5px;color:var(--muted);">Spelkön är tom. Tryck <strong>+ Kö</strong> på valfri låt eller <strong>Shift+Enter</strong> i Spotlight (Ctrl+K).</div>`;
       return;
@@ -285,6 +291,12 @@ export function renderListPane() {
   const indexed = state.activeList
     .map((t, i) => ({ t, i }))
     .filter(({ t }) => !q || `${t.title || ""} ${t.artist || ""} ${t.channel || ""} ${t.genre || ""}`.toLowerCase().includes(q));
+
+  if (countEl) {
+    countEl.textContent = q
+      ? `${indexed.length} / ${state.activeList.length}`
+      : `${state.activeList.length} låtar`;
+  }
 
   if (!indexed.length) {
     pane.innerHTML = `<div style="padding:18px 10px;font-size:12.5px;color:var(--muted);">Inga låtar matchar "${esc(state.listFilter)}".</div>`;

@@ -30,7 +30,7 @@ export const state = {
   activeList: [...LIBRARY],
   activeIndex: 0,
   activeTrack: LIBRARY[0],
-  activeTitle: "Balkan & Party",
+  activeTitle: "Hela biblioteket",
   queue: [],
   altCursor: 0,
 
@@ -95,7 +95,8 @@ export function trackThumb(track) {
 // while preserving any custom items/decks/quizzes the user created!
 function mergeById(defaults, saved, arrayField, keyFn) {
   if (!Array.isArray(saved) || !saved.length) return structuredClone(defaults);
-  const savedMap = new Map(saved.map(item => [item.id, item]));
+  const validSaved = saved.filter(item => item && typeof item === "object" && item.id);
+  const savedMap = new Map(validSaved.map(item => [item.id, item]));
   const defaultIds = new Set(defaults.map(item => item.id));
   const merged = [];
 
@@ -104,22 +105,29 @@ function mergeById(defaults, saved, arrayField, keyFn) {
     if (!prev) {
       merged.push(structuredClone(def));
     } else {
-      const combined = [...(def[arrayField] || [])];
+      const combined = structuredClone(def[arrayField] || []);
       const existingKeys = new Set(combined.map(keyFn));
-      for (const entry of prev[arrayField] || []) {
+      for (const entry of Array.isArray(prev[arrayField]) ? prev[arrayField] : []) {
         const k = keyFn(entry);
-        if (!existingKeys.has(k)) {
+        if (k && !existingKeys.has(k)) {
           existingKeys.add(k);
-          combined.push(entry);
+          combined.push(structuredClone(entry));
         }
       }
-      merged.push({ ...structuredClone(def), ...prev, [arrayField]: combined });
+      const defCopy = structuredClone(def);
+      merged.push({
+        ...prev,
+        ...defCopy,
+        name: prev.name || defCopy.name,
+        title: prev.title || defCopy.title,
+        [arrayField]: combined
+      });
     }
   }
 
-  for (const prev of saved) {
+  for (const prev of validSaved) {
     if (!defaultIds.has(prev.id)) {
-      merged.push(prev);
+      merged.push(structuredClone(prev));
     }
   }
   return merged;
@@ -151,6 +159,78 @@ function loadState() {
 }
 
 loadState();
+
+export function getContentTotals() {
+  return {
+    songs: LIBRARY.length,
+    genres: GENRES.length,
+    quizzes: state.quizzes.length,
+    questions: state.quizzes.reduce((s, q) => s + (q.questions?.length || 0), 0),
+    decks: state.partyDecks.length,
+    cards: state.partyDecks.reduce((s, d) => s + (d.cards?.length || 0), 0),
+    wheels: state.wheelPresets.length,
+    playlists: state.playlists.length,
+    channels: state.channels.length
+  };
+}
+
+export function syncDefaultData() {
+  state.wheelPresets = mergeById(DEFAULT_WHEEL_PRESETS, state.wheelPresets, "items", x => String(x).trim().toLowerCase());
+  state.partyDecks = mergeById(DEFAULT_PARTY_DECKS, state.partyDecks, "cards", x => String(x).trim().toLowerCase());
+  state.quizzes = mergeById(DEFAULT_QUIZZES, state.quizzes, "questions", q => String(q?.q || "").trim().toLowerCase());
+
+  const existingChIds = new Set(state.channels.map(c => c.id));
+  for (const ch of DEFAULT_CHANNELS) {
+    if (!existingChIds.has(ch.id)) state.channels.push(structuredClone(ch));
+  }
+
+  state.activeList = [...LIBRARY];
+  state.activeTitle = "Hela biblioteket";
+  state.activeIndex = 0;
+  saveState();
+
+  emit("party:change");
+  emit("quizzes:change");
+  emit("channels:change");
+  emit("deck:refresh");
+  emit("data:sync");
+  return getContentTotals();
+}
+
+export function resetDefaultData(clearUserCustom = false) {
+  state.wheelPresets = structuredClone(DEFAULT_WHEEL_PRESETS);
+  state.partyDecks = structuredClone(DEFAULT_PARTY_DECKS);
+  state.quizzes = structuredClone(DEFAULT_QUIZZES);
+  state.channels = structuredClone(DEFAULT_CHANNELS);
+  state.activeList = [...LIBRARY];
+  state.activeTitle = "Hela biblioteket";
+  state.activeIndex = 0;
+  state.activeTrack = LIBRARY[0];
+
+  if (clearUserCustom) {
+    state.playlists = [];
+    state.recent = LIBRARY.slice(0, 4);
+    state.teams = [
+      { id: "t1", name: "Lag Balkan", score: 0 },
+      { id: "t2", name: "Lag Grunge", score: 0 }
+    ];
+    ytIdCache = {};
+    try {
+      localStorage.removeItem(ID_CACHE_KEY);
+      localStorage.removeItem(STORAGE_KEY_V45);
+    } catch (_) {}
+  }
+
+  saveState();
+  emit("playlists:change");
+  emit("party:change");
+  emit("quizzes:change");
+  emit("channels:change");
+  emit("teams:change");
+  emit("deck:refresh");
+  emit("data:sync");
+  return getContentTotals();
+}
 
 export function saveState() {
   try {

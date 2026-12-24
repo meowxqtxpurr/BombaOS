@@ -1,4 +1,8 @@
-// BombaOS v5.1 — Massive Curated Library (350 Songs, 10 Genres), 8 Party Decks, 7 Wheels & 8 Quizzes (120 Questions)
+// BombaOS v5.2 — Modular Curated Library (440+ Songs, 10 Genres), 8 Party Decks (250+ Cards), 7 Wheels & 9 Quizzes (260 Questions)
+
+import { EXTRA_LIBRARY } from "./data/music-extra.js";
+import { EXTRA_PARTY_CARDS } from "./data/party-extra.js";
+import { EXTRA_QUIZ_QUESTIONS, EXTRA_QUIZZES } from "./data/quizzes-extra.js";
 
 export const MOODS = [
   {
@@ -116,7 +120,7 @@ export const GENRES = [
   }
 ];
 
-export const LIBRARY = [
+const BASE_LIBRARY = [
   {
     "id": "H1wfARfDY4s",
     "alts": [
@@ -3089,7 +3093,7 @@ export const DEFAULT_WHEEL_PRESETS = [
   }
 ];
 
-export const DEFAULT_PARTY_DECKS = [
+const BASE_PARTY_DECKS = [
   {
     "id": "aldrig",
     "name": "Jag har aldrig",
@@ -3342,7 +3346,7 @@ export const DEFAULT_PARTY_DECKS = [
   }
 ];
 
-export const DEFAULT_QUIZZES = [
+const BASE_QUIZZES = [
   {
     "id": "bomba_classic",
     "title": "BombaOS Stora Kvällsquiz",
@@ -4728,3 +4732,42 @@ export const DEFAULT_QUIZZES = [
     ]
   }
 ];
+
+function dedupeBy(items, keyFn) {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const k = keyFn(item);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(item);
+  }
+  return out;
+}
+
+export const LIBRARY = dedupeBy(
+  [...BASE_LIBRARY, ...EXTRA_LIBRARY],
+  t => `${(t.artist || "").trim().toLowerCase()}::${(t.title || "").trim().toLowerCase()}`
+);
+
+export const DEFAULT_PARTY_DECKS = BASE_PARTY_DECKS.map(deck => {
+  const extras = EXTRA_PARTY_CARDS[deck.id] || [];
+  return {
+    ...deck,
+    cards: dedupeBy([...deck.cards, ...extras], c => String(c).trim().toLowerCase())
+  };
+});
+
+export const DEFAULT_QUIZZES = [
+  ...BASE_QUIZZES.map(qz => {
+    const extras = EXTRA_QUIZ_QUESTIONS[qz.id] || [];
+    const mergedQs = dedupeBy([...qz.questions, ...extras], q => String(q?.q || "").trim().toLowerCase());
+    return {
+      ...qz,
+      desc: qz.desc ? qz.desc.replace(/^15\b/, String(mergedQs.length)) : `${mergedQs.length} frågor`,
+      questions: mergedQs
+    };
+  }),
+  ...EXTRA_QUIZZES
+];
+

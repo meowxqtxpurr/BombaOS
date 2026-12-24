@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" content="#06070a" />
-  <title>BombaOS v5.0 — Tactile Media, TV &amp; Party OS</title>
+  <title>BombaOS v5.2 — Tactile Media, TV &amp; Party OS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles/os.css" />
+  <link rel="stylesheet" href="./styles/os.css?v=5.2" />
 </head>
 <body data-accent="balkan">
   <!-- OBSIDIAN WALLPAPER + AMBIENT LAYERS -->
@@ -24,7 +24,7 @@
       <button class="brand" id="btnHome" title="Skrivbord">
         <span class="brand-led" id="brandLed"></span>
         <span class="brand-name">BombaOS</span>
-        <span class="brand-ver">v5.0</span>
+        <span class="brand-ver">v5.2</span>
       </button>
 
       <nav class="workspace-switch" aria-label="Arbetsytor">
@@ -56,6 +56,7 @@
       </div>
 
       <button class="icon-btn" id="btnScoreWidget" title="Poängtavla &amp; Soundboard">🎛</button>
+      <button class="icon-btn" id="btnSettings" title="Inställningar &amp; Standarddata">⚙</button>
       <button class="pill-btn mono" id="btnFx" title="Slå av/på partikeleffekt">FX: PÅ</button>
       <div class="clock mono" id="clock">--:--</div>
     </div>
@@ -71,7 +72,7 @@
       <div class="win-header" data-drag-handle="mediadeck">
         <div class="win-header-left">
           <span class="win-led"></span>
-          <span class="win-title" id="deckHeaderTitle">MediaDeck</span>
+          <span class="win-title" id="deckHeaderTitle">MediaDeck — Hela biblioteket</span>
           <span class="win-badge mono" id="deckModeBadge">HI-FI</span>
         </div>
         <div class="win-controls">
@@ -105,7 +106,7 @@
             <div class="player-meta-row">
               <div class="now-info">
                 <div class="now-title" id="nowTitle">Välj en låt eller kanal</div>
-                <div class="now-artist" id="nowArtist">BombaOS v5.0</div>
+                <div class="now-artist" id="nowArtist">BombaOS v5.2</div>
               </div>
               <div class="volume-wrap">
                 <span class="mono muted-xs">VOL</span>
@@ -263,6 +264,6 @@
   <!-- TOAST -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./main.js"></script>
+  <script type="module" src="./main.js?v=5.2"></script>
 </body>
 </html>

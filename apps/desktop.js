@@ -1,7 +1,7 @@
 // BombaOS v5.1 — Multi-Workspace Desktop (10 Genres, Mood Filters, 350 Songs, TV & Expanded Party Deck)
 
 import { MOODS, GENRES, LIBRARY } from "../core/data.js";
-import { state, saveState, on, esc, trackThumb, setAccent } from "../core/store.js";
+import { state, saveState, on, esc, trackThumb, setAccent, getContentTotals } from "../core/store.js";
 import { playTrackList, exitPip } from "../core/player.js";
 import { openWindow } from "../core/windows.js";
 import { openTvChannel, getChannelSchedule, openAddChannelModal } from "./tv.js";
@@ -15,6 +15,9 @@ export function initDesktop() {
   on("player:state", updateVinylSpin);
   on("playlists:change", renderDesktop);
   on("channels:change", renderDesktop);
+  on("party:change", renderDesktop);
+  on("quizzes:change", renderDesktop);
+  on("data:sync", renderDesktop);
 
   document.getElementById("desktop").addEventListener("mousemove", (e) => {
     const card = e.target.closest(".art-card");
@@ -69,10 +72,32 @@ function renderMusicWorkspace(root) {
     ? GENRES
     : GENRES.filter(g => g.mood === state.moodFilter);
 
-  const totalCards = state.partyDecks.reduce((sum, d) => sum + d.cards.length, 0);
-  const totalQuestions = state.quizzes.reduce((sum, q) => sum + q.questions.length, 0);
+  const totals = getContentTotals();
+  const totalCards = totals.cards;
+  const totalQuestions = totals.questions;
 
   root.innerHTML = `
+    <!-- SYSTEM TOTAL COUNTERS BAR -->
+    <section class="totals-strip" aria-label="Innehållsöversikt">
+      <button class="total-stat-chip" id="statOpenSongs">
+        <span class="total-stat-val mono">${totals.songs}</span>
+        <span class="total-stat-lbl">Låtar (${totals.genres} genrer)</span>
+      </button>
+      <button class="total-stat-chip" id="statOpenQuizzes">
+        <span class="total-stat-val mono">${totals.questions}</span>
+        <span class="total-stat-lbl">Quizfrågor (${totals.quizzes} quiz)</span>
+      </button>
+      <button class="total-stat-chip" id="statOpenCards">
+        <span class="total-stat-val mono">${totals.cards}</span>
+        <span class="total-stat-lbl">Festkort (${totals.decks} lekar)</span>
+      </button>
+      <button class="total-stat-chip" id="statOpenWheels">
+        <span class="total-stat-val mono">${totals.wheels}</span>
+        <span class="total-stat-lbl">Lyckohjul</span>
+      </button>
+      <button class="pill-btn sm" id="statOpenSettings" title="Slå ihop eller återställ standarddata">⚙ Synka / Återställ data</button>
+    </section>
+
     <!-- BENTO HERO -->
     <section class="bento-hero">
       <div class="hero-card">
@@ -211,12 +236,18 @@ function renderMusicWorkspace(root) {
               <h2 class="art-title">Party Deck &amp; BombaQuiz</h2>
               <span class="art-count">${totalCards} KORT • ${totalQuestions} FRÅGOR</span>
             </div>
-            <p class="art-sub">7 lyckohjul, 8 festkortlekar (inkl. 5 Sekunder &amp; Med Andra Ord) + 8 quiz &amp; Auto-Musikquiz.</p>
+            <p class="art-sub">${state.wheelPresets.length} lyckohjul, ${state.partyDecks.length} festkortlekar (inkl. 5 Sekunder &amp; Med Andra Ord) + ${state.quizzes.length} quiz &amp; Auto-Musikquiz.</p>
           </div>
         </article>
       </div>
     </section>
   `;
+
+  document.getElementById("statOpenSongs").onclick = () => playTrackList(LIBRARY, 0, "Hela biblioteket", "music");
+  document.getElementById("statOpenQuizzes").onclick = () => openQuizApp("classic");
+  document.getElementById("statOpenCards").onclick = () => openPartyDeck("cards");
+  document.getElementById("statOpenWheels").onclick = () => openPartyDeck("wheel");
+  document.getElementById("statOpenSettings").onclick = () => document.getElementById("btnSettings")?.click();
 
   document.getElementById("heroPlayBtn").onclick = () => {
     const t = state.activeTrack || LIBRARY[0];
@@ -361,7 +392,7 @@ function renderPartyWorkspace(root) {
       <div class="hero-content">
         <span class="hero-badge">✦ PARTY DECK • ${totalCards} FESTKORT • ${totalQuestions} QUIZFRÅGOR</span>
         <h1 class="hero-title">Festspel, Musikquiz &amp; Lyckohjul</h1>
-        <p class="hero-sub">Kör musiken i bakgrunden eller i PiP-hörnet samtidigt som rummet spelar BombaWheel, 8 olika festkortlekar eller 120+ quizfrågor på stor skärm.</p>
+        <p class="hero-sub">Kör musiken i bakgrunden eller i PiP-hörnet samtidigt som rummet spelar BombaWheel, ${state.partyDecks.length} olika festkortlekar eller ${totalQuestions} quizfrågor på stor skärm.</p>
         <div class="hero-actions">
           <button class="btn-primary" id="btnLaunchWheel">🎡 Starta BombaWheel</button>
           <button class="btn-ghost" id="btnLaunchCards">🃏 Kortleken (${totalCards} kort)</button>
@@ -408,7 +439,7 @@ function renderPartyWorkspace(root) {
               <h2 class="art-title">BombaQuiz</h2>
               <span class="art-count">${state.quizzes.length} QUIZ • ${totalQuestions}</span>
             </div>
-            <p class="art-sub">8 temakategorier, Slumpat Mega-Quiz, Auto-Musikquiz (350 låtar) &amp; Quiz Studio.</p>
+            <p class="art-sub">${state.quizzes.length} temakategorier, Slumpat Mega-Quiz, Auto-Musikquiz (${LIBRARY.length} låtar) &amp; Quiz Studio.</p>
           </div>
         </article>
 
