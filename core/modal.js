@@ -262,7 +262,7 @@ function renderSpotlightList(groups, loadingRemote, emptyRemote = false) {
   if (loadingRemote) {
     html += `<div class="spot-group">Söker på YouTube…</div>`;
   } else if (emptyRemote && spotItems.length === 0) {
-    html += `<div style="padding:14px 12px;font-size:12.5px;color:var(--muted);">Inga träffar ännu. Klistra in en YouTube-länk eller kontrollera att <code>/api/search</code> körs på Netlify.</div>`;
+    html += `<div style="padding:14px 12px;font-size:12.5px;color:var(--muted);">Inga träffar ännu. Klistra in en YouTube-länk eller kontrollera att <code>/api/search</code> är aktivt.</div>`;
   }
 
   container.innerHTML = html;

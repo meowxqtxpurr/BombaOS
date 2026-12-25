@@ -264,7 +264,7 @@ export async function loadTrack(track, autoplay = true, startSeconds = 0) {
     vid = await resolveTrackId(track);
     if (mySeq !== loadSeq) return; // User already skipped to another song
     if (!vid) {
-      showToast(`Kunde inte hitta "${track.title}" (kräver /api/search på Netlify).`);
+      showToast(`Kunde inte hitta "${track.title}" (kontrollera /api/search).`);
       return;
     }
   }

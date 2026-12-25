@@ -14,11 +14,12 @@ const YT_HEADERS = {
 
 function decodeXml(str = "") {
   return str
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, "\"")
-    .replace(/'/g, "'");
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'");
 }
 
 async function searchYouTube(query, limit = 12, newestFirst = false) {
@@ -143,16 +144,32 @@ async function fetchChannelRss(channelId, limit = 15) {
   return items;
 }
 
-exports.handler = async (event) => {
-  if (event.httpMethod === "OPTIONS") {
-    return { statusCode: 204, headers: HEADERS, body: "" };
+export async function onRequest(context) {
+  const { request } = context;
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: HEADERS });
   }
 
-  const p = event.queryStringParameters || {};
-  const limit = Math.min(Math.max(parseInt(p.limit || "12", 10) || 12, 1), 25);
-  const mode = (p.mode || p.type || "").toLowerCase();
-  const q = (p.q || p.query || "").trim();
-  const channelParam = (p.channelId || p.channel || p.handle || p.feed || "").trim();
+  if (request.method !== "GET") {
+    return new Response(
+      JSON.stringify({ ok: false, error: "Method Not Allowed" }),
+      { status: 405, headers: HEADERS }
+    );
+  }
+
+  const url = new URL(request.url);
+  const p = url.searchParams;
+  const limit = Math.min(Math.max(parseInt(p.get("limit") || "12", 10) || 12, 1), 25);
+  const mode = (p.get("mode") || p.get("type") || "").toLowerCase();
+  const q = (p.get("q") || p.get("query") || "").trim();
+  const channelParam = (
+    p.get("channelId") ||
+    p.get("channel") ||
+    p.get("handle") ||
+    p.get("feed") ||
+    ""
+  ).trim();
 
   try {
     let items = [];
@@ -175,23 +192,20 @@ exports.handler = async (event) => {
     } else if (q) {
       items = await searchYouTube(q, limit, mode === "latest");
     } else {
-      return {
-        statusCode: 400,
-        headers: HEADERS,
-        body: JSON.stringify({ ok: false, error: "Saknar parametern ?q= eller ?channel=" })
-      };
+      return new Response(
+        JSON.stringify({ ok: false, error: "Saknar parametern ?q= eller ?channel=" }),
+        { status: 400, headers: HEADERS }
+      );
     }
 
-    return {
-      statusCode: 200,
-      headers: HEADERS,
-      body: JSON.stringify({ ok: true, items, results: items, videos: items })
-    };
+    return new Response(
+      JSON.stringify({ ok: true, items, results: items, videos: items }),
+      { status: 200, headers: HEADERS }
+    );
   } catch (err) {
-    return {
-      statusCode: 500,
-      headers: HEADERS,
-      body: JSON.stringify({ ok: false, error: err.message || "Sökningen misslyckades", items: [] })
-    };
+    return new Response(
+      JSON.stringify({ ok: false, error: err.message || "Sökningen misslyckades", items: [] }),
+      { status: 500, headers: HEADERS }
+    );
   }
-};
+}
